@@ -43,7 +43,7 @@ def format_workout_title(target_date_str, title):
 def cleanup_zwift_workouts(athlete_dir):
     """
     Moves all existing .zwo files in the athlete's workout folder to Workouts_Archive
-    so that only the current workout displays in Zwift.
+    and marks them deleted in workouts.files so that only the current workout displays in Zwift.
     """
     os.makedirs(ARCHIVE_BASE, exist_ok=True)
     moved = []
@@ -57,6 +57,27 @@ def cleanup_zwift_workouts(athlete_dir):
                     moved.append(fname)
                 except Exception as e:
                     print(f"Warning: could not move {fname} to archive: {e}")
+
+        # Sync deletion to Zwift's workouts.files index
+        wf_path = os.path.join(athlete_dir, "workouts.files")
+        if os.path.exists(wf_path) and moved:
+            try:
+                tree = ET.parse(wf_path)
+                root = tree.getroot()
+                changed = False
+                for cf in root.findall('custom_file'):
+                    name_el = cf.find('name')
+                    del_el = cf.find('deleted')
+                    if name_el is not None and name_el.text in moved:
+                        if del_el is not None:
+                            del_el.text = 'true'
+                        else:
+                            ET.SubElement(cf, 'deleted').text = 'true'
+                        changed = True
+                if changed:
+                    tree.write(wf_path, encoding='utf-8', xml_declaration=True)
+            except Exception as e:
+                print(f"Warning: could not update workouts.files: {e}")
     return moved
 
 
