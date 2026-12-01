@@ -37,13 +37,116 @@ button:hover { background: var(--bg); }
 .app { display: flex; flex-direction: column; flex: 1; overflow: hidden; padding: 12px; gap: 10px; }
 .table-bottom { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
 
-/* Chart cards */
-.chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 10px; display: flex; flex-direction: column; flex: 0 0 26%; min-height: 0; }
-.chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; flex-shrink: 0; }
-.chart-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+/* Chart cards & Collapsible styling */
+.chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 26%;
+  min-height: 0;
+  transition: flex 0.2s ease, height 0.2s ease, padding 0.2s ease;
+}
+.chart-card.collapsed {
+  flex: 0 0 auto !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 8px 14px !important;
+  cursor: pointer;
+}
+.chart-card.collapsed:hover {
+  background: var(--bg);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+  user-select: none;
+  cursor: pointer;
+}
+.chart-card.collapsed .chart-header {
+  margin-bottom: 0 !important;
+  height: 100%;
+}
+.chart-card.collapsed .chart-wrap,
+.chart-card.collapsed .legend {
+  display: none !important;
+}
+.chart-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chart-collapse-icon {
+  font-size: 10px;
+  color: var(--muted);
+  width: 12px;
+  display: inline-block;
+  text-align: center;
+  transition: transform 0.15s ease;
+}
+.chart-card.collapsed .chart-collapse-icon {
+  color: var(--accent);
+}
+.chart-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.chart-toggle-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  line-height: 1.3;
+  margin-left: 8px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+.chart-card:hover .chart-toggle-badge {
+  border-color: var(--muted);
+  color: var(--text);
+}
+.chart-card.collapsed .chart-toggle-badge {
+  color: var(--accent);
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.08);
+}
 .legend { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .leg-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .leg-line { width: 16px; height: 2px; border-radius: 1px; }
+.leg-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 1px 6px;
+  border-radius: 4px;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.leg-toggle:hover {
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--text);
+}
+.leg-toggle input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: var(--ctl-color);
+  margin: 0;
+  width: 12px;
+  height: 12px;
+}
 .zl-dot { width: 8px; height: 8px; border-radius: 2px; }
 .chart-wrap { position: relative; flex: 1; min-height: 0; }
 
@@ -75,7 +178,7 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
 .td-tss.completed { color: var(--ctl-color); }
 .td-tss.planned   { color: var(--muted); }
 .td-dur { color: var(--muted); text-align: right; white-space: nowrap; }
-.td-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-name { max-width: 350px; min-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .workout-name-wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
 .workout-title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .btn-garmin {
@@ -125,11 +228,26 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
   white-space: nowrap;
   flex-shrink: 0;
   line-height: 1.35;
+  text-decoration: none;
 }
 .btn-zwift:hover {
   background: rgba(249, 115, 22, 0.2);
   border-color: #ea580c;
   color: #c2410c;
+  text-decoration: none;
+}
+.btn-zwift.race {
+  border-color: rgba(249, 115, 22, 0.65);
+  background: rgba(249, 115, 22, 0.14);
+  color: #c2410c;
+  font-weight: 600;
+  text-decoration: none;
+}
+.btn-zwift.race:hover {
+  background: rgba(249, 115, 22, 0.28);
+  border-color: #ea580c;
+  color: #9a3412;
+  text-decoration: none;
 }
 .btn-zwift.sending {
   opacity: 0.6;
@@ -305,6 +423,7 @@ input[type=file] { display: none; }
     <div class="stat"><div class="stat-val" id="s-range" style="color:var(--muted); font-size:11px;">—</div><div class="stat-lbl">Chart Range</div></div>
   </div>
   <div class="hdr-actions">
+    <button id="btnToggleAllCharts" onclick="toggleAllCharts()">📊 Hide Charts</button>
     <button class="btn-coach" onclick="openCoach()"><span>🧠</span> Coach Assistant</button>
     <button onclick="window.location.href='/dashboard'">⚡ Acute Dashboard</button>
     <button id="syncStravaBtn" onclick="syncStrava(this)">↻ Sync Strava</button>
@@ -318,42 +437,58 @@ input[type=file] { display: none; }
 
 <div class="app">
   <!-- Fitness / Fatigue chart — full width -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div class="chart-title">Fitness &amp; Fatigue</div>
-      <div class="legend">
+  <div class="chart-card" id="cardFitness">
+    <div class="chart-header" onclick="toggleChartCard('fitness')">
+      <div class="chart-title-wrap">
+        <span class="chart-collapse-icon" id="iconFitness">▲</span>
+        <span class="chart-title">Fitness &amp; Fatigue</span>
+      </div>
+      <div class="legend" onclick="event.stopPropagation()">
         <div class="leg-item"><div class="leg-line" style="background:var(--ctl-color)"></div>Fitness (CTL)</div>
         <div class="leg-item"><div class="leg-line" style="background:var(--atl-color)"></div>Fatigue (ATL)</div>
-        <div class="leg-item"><div class="leg-line" style="background:rgba(56,189,248,0.5);border-style:dashed;"></div>Optimal Ramp (+4–6/wk, Build/Base)</div>
+        <label class="leg-item leg-toggle" id="lblTogglePlannedFitness" title="Toggle Planned Fitness line">
+          <input type="checkbox" id="chkPlannedFitness" onchange="togglePlannedFitness(this.checked)" checked>
+          <div class="leg-line" style="background:transparent;border-top:2px dashed var(--ctl-color);height:0;"></div>
+          <span>Planned Fitness</span>
+        </label>
         <div class="leg-item"><div class="leg-line" style="background:rgba(148,163,184,0.5)"></div>TSS</div>
       </div>
+      <button type="button" class="chart-toggle-badge" id="badgeFitness" onclick="event.stopPropagation(); toggleChartCard('fitness')">▲ Collapse</button>
     </div>
     <div class="chart-wrap"><canvas id="chartFitness"></canvas></div>
   </div>
 
   <!-- Form chart — full width -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div class="chart-title">Form (TSB)</div>
-      <div class="legend">
+  <div class="chart-card" id="cardForm">
+    <div class="chart-header" onclick="toggleChartCard('form')">
+      <div class="chart-title-wrap">
+        <span class="chart-collapse-icon" id="iconForm">▲</span>
+        <span class="chart-title">Form (TSB)</span>
+      </div>
+      <div class="legend" onclick="event.stopPropagation()">
         <div class="leg-item"><div class="zl-dot" style="background:var(--zone-fresh);border:1px solid #bae6fd;"></div>Fresh (&gt;5)</div>
         <div class="leg-item"><div class="zl-dot" style="background:var(--zone-grey);border:1px solid #cbd5e1;"></div>Grey Zone</div>
         <div class="leg-item"><div class="zl-dot" style="background:var(--zone-optimal);border:1px solid #86efac;"></div>Optimal</div>
         <div class="leg-item"><div class="zl-dot" style="background:var(--zone-risk);border:1px solid #fca5a5;"></div>High Risk</div>
       </div>
+      <button type="button" class="chart-toggle-badge" id="badgeForm" onclick="event.stopPropagation(); toggleChartCard('form')">▲ Collapse</button>
     </div>
     <div class="chart-wrap"><canvas id="chartForm"></canvas></div>
   </div>
 
   <!-- Acute Recovery Balance (ACB) chart — full width -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div class="chart-title">Acute Recovery Balance ("The Recovery Hole")</div>
-      <div class="legend">
+  <div class="chart-card" id="cardACB">
+    <div class="chart-header" onclick="toggleChartCard('acb')">
+      <div class="chart-title-wrap">
+        <span class="chart-collapse-icon" id="iconACB">▲</span>
+        <span class="chart-title">Acute Recovery Balance ("The Recovery Hole")</span>
+      </div>
+      <div class="legend" onclick="event.stopPropagation()">
         <div class="leg-item"><div class="zl-dot" style="background:#22c55e;border:1px solid #86efac;"></div>Fresh / Absorbed (≥0)</div>
         <div class="leg-item"><div class="zl-dot" style="background:#eab308;border:1px solid #fde047;"></div>Moderate Strain (-25 to 0)</div>
         <div class="leg-item"><div class="zl-dot" style="background:#ef4444;border:1px solid #fca5a5;"></div>Deep Fatigue Hole (&lt;-25)</div>
       </div>
+      <button type="button" class="chart-toggle-badge" id="badgeACB" onclick="event.stopPropagation(); toggleChartCard('acb')">▲ Collapse</button>
     </div>
     <div class="chart-wrap"><canvas id="chartACB"></canvas></div>
   </div>
@@ -412,6 +547,7 @@ input[type=file] { display: none; }
       <div style="display:flex; gap:6px; align-items:center;">
         <button class="btn-danger" id="wDeleteBtn" onclick="deleteWorkout()" style="display:none">Delete</button>
         <button type="button" class="btn-zwift" id="wZwiftBtn" onclick="sendModalWorkoutToZwift()" style="display:none">🚴 Send to Zwift</button>
+        <a id="wRaceBtn" class="btn-zwift race" target="_blank" rel="noopener noreferrer" style="display:none; text-decoration:none;">🏁 ECRO Race Schedule ↗</a>
         <button type="button" class="btn-garmin" id="wGarminBtn" onclick="sendModalWorkoutToGarmin()" style="display:none">⌚ Send to Garmin</button>
       </div>
       <div class="right">
@@ -690,58 +826,170 @@ function computePMC() {
   const recentTssWindow = [];
   const holeDecay = Math.exp(-1.0 / 4.0); // 4-day washout half-life
 
+  const plannedDates = Object.keys(state.planned || {}).filter(d => state.planned[d] && (state.planned[d].tss || 0) > 0).sort();
+  const planStartDate = plannedDates[0] || startDate || '2026-04-01';
+
   const results = [];
   let cur = modelStart;
+  let pCtl = null;
+  let pAtl = null;
 
   while (cur <= futureEnd) {
-    // Past/today: use completed TSS; future: use planned TSS
     const comp = state.completed[cur];
     const plan = state.planned[cur];
-    const tss = cur <= today
-      ? (comp ? (comp.tss || 0) : 0)
-      : (plan ? (plan.tss || 0) : 0);
+    const isPast = cur < today;
+    const isToday = cur === today;
 
-    ctl = ctl + (tss - ctl) / ctlDecay;
-    atl = atl + (tss - atl) / atlDecay;
+    if (isPast) {
+      const tss = comp ? (comp.tss || 0) : 0;
+      ctl = ctl + (tss - ctl) / ctlDecay;
+      atl = atl + (tss - atl) / atlDecay;
 
-    // Track rest days (TSS <= 10)
-    if (tss <= 10) daysSinceRest = 0;
-    else daysSinceRest++;
+      if (cur < planStartDate) {
+        pCtl = ctl;
+        pAtl = atl;
+      } else {
+        const planTss = plan ? (plan.tss || 0) : 0;
+        pCtl = pCtl + (planTss - pCtl) / ctlDecay;
+        pAtl = pAtl + (planTss - pAtl) / atlDecay;
+      }
 
-    // Rolling 7-day avg baseline
-    recentTssWindow.push(tss);
-    if (recentTssWindow.length > 7) recentTssWindow.shift();
-    const sum7 = recentTssWindow.reduce((a,b) => a + b, 0);
-    const avg7 = sum7 / recentTssWindow.length;
-    const baseline = Math.max(35, avg7);
+      if (tss <= 10) daysSinceRest = 0;
+      else daysSinceRest++;
 
-    // Physiological Acute Recovery Balance (ACB / The Hole)
-    if (tss > baseline) {
-      const excess = tss - baseline;
-      const spikeFactor = Math.pow(tss / baseline, 0.3);
-      deficit = (deficit * holeDecay) - (excess * spikeFactor);
-    } else if (tss <= 15) {
-      // True rest / flush day clearance
-      const gain = Math.max(10, 45 - (tss * 1.2));
-      deficit = (deficit * holeDecay) + gain;
+      recentTssWindow.push(tss);
+      if (recentTssWindow.length > 7) recentTssWindow.shift();
+      const sum7 = recentTssWindow.reduce((a,b) => a + b, 0);
+      const avg7 = sum7 / recentTssWindow.length;
+      const baseline = Math.max(35, avg7);
+
+      if (tss > baseline) {
+        const excess = tss - baseline;
+        const spikeFactor = Math.pow(tss / baseline, 0.3);
+        deficit = (deficit * holeDecay) - (excess * spikeFactor);
+      } else if (tss <= 15) {
+        const gain = Math.max(10, 45 - (tss * 1.2));
+        deficit = (deficit * holeDecay) + gain;
+      } else {
+        const drag = Math.max(0, daysSinceRest - 3) * 3.5;
+        deficit = (deficit * holeDecay) - drag;
+      }
+      deficit = Math.min(15, deficit);
+
+      results.push({
+        date: cur, tss,
+        ctl: Math.round(ctl * 10) / 10,
+        actualCtl: Math.round(ctl * 10) / 10,
+        plannedCtl: cur >= planStartDate ? Math.round(pCtl * 10) / 10 : null,
+        atl: Math.round(atl * 10) / 10,
+        plannedAtl: cur >= planStartDate ? Math.round(pAtl * 10) / 10 : null,
+        tsb: Math.round((ctl - atl) * 10) / 10,
+        plannedTsb: cur >= planStartDate ? Math.round((pCtl - pAtl) * 10) / 10 : null,
+        acb: Math.round(deficit * 10) / 10,
+        avg7: Math.round(avg7 * 10) / 10,
+        daysSinceRest,
+        isFuture: false,
+        isPlanned: false
+      });
+    } else if (isToday) {
+      const compTss = comp ? (comp.tss || 0) : 0;
+      const todayActualCtl = comp ? (ctl + (compTss - ctl) / ctlDecay) : ctl;
+      const todayActualAtl = comp ? (atl + (compTss - atl) / atlDecay) : atl;
+
+      const planTss = plan ? (plan.tss || 0) : 0;
+      if (pCtl == null) {
+        pCtl = ctl;
+        pAtl = atl;
+      }
+      pCtl = pCtl + (planTss - pCtl) / ctlDecay;
+      pAtl = pAtl + (planTss - pAtl) / atlDecay;
+
+      ctl = todayActualCtl;
+      atl = todayActualAtl;
+
+      const tss = comp ? compTss : (plan ? (plan.tss || 0) : 0);
+      if (tss <= 10) daysSinceRest = 0;
+      else daysSinceRest++;
+
+      recentTssWindow.push(tss);
+      if (recentTssWindow.length > 7) recentTssWindow.shift();
+      const sum7 = recentTssWindow.reduce((a,b) => a + b, 0);
+      const avg7 = sum7 / recentTssWindow.length;
+      const baseline = Math.max(35, avg7);
+
+      if (tss > baseline) {
+        const excess = tss - baseline;
+        const spikeFactor = Math.pow(tss / baseline, 0.3);
+        deficit = (deficit * holeDecay) - (excess * spikeFactor);
+      } else if (tss <= 15) {
+        const gain = Math.max(10, 45 - (tss * 1.2));
+        deficit = (deficit * holeDecay) + gain;
+      } else {
+        const drag = Math.max(0, daysSinceRest - 3) * 3.5;
+        deficit = (deficit * holeDecay) - drag;
+      }
+      deficit = Math.min(15, deficit);
+
+      results.push({
+        date: cur,
+        tss: comp ? compTss : 0,
+        ctl: Math.round(todayActualCtl * 10) / 10,
+        actualCtl: Math.round(todayActualCtl * 10) / 10,
+        plannedCtl: Math.round(pCtl * 10) / 10,
+        atl: Math.round(todayActualAtl * 10) / 10,
+        plannedAtl: Math.round(pAtl * 10) / 10,
+        tsb: Math.round((todayActualCtl - todayActualAtl) * 10) / 10,
+        plannedTsb: Math.round((pCtl - pAtl) * 10) / 10,
+        acb: Math.round(deficit * 10) / 10,
+        avg7: Math.round(avg7 * 10) / 10,
+        daysSinceRest,
+        isFuture: false,
+        isPlanned: !comp && !!plan
+      });
     } else {
-      // Moderate riding (16-50 TSS): 0 clearance + lack-of-rest drag
-      const drag = Math.max(0, daysSinceRest - 3) * 3.5;
-      deficit = (deficit * holeDecay) - drag;
-    }
-    deficit = Math.min(15, deficit);
+      const tss = plan ? (plan.tss || 0) : 0;
+      pCtl = pCtl + (tss - pCtl) / ctlDecay;
+      pAtl = pAtl + (tss - pAtl) / atlDecay;
 
-    results.push({
-      date: cur, tss,
-      ctl: Math.round(ctl * 10) / 10,
-      atl: Math.round(atl * 10) / 10,
-      tsb: Math.round((ctl - atl) * 10) / 10,
-      acb: Math.round(deficit * 10) / 10,
-      avg7: Math.round(avg7 * 10) / 10,
-      daysSinceRest,
-      isFuture: cur > today,
-      isPlanned: cur > today && !!plan   // dashed line only for planned future
-    });
+      if (tss <= 10) daysSinceRest = 0;
+      else daysSinceRest++;
+
+      recentTssWindow.push(tss);
+      if (recentTssWindow.length > 7) recentTssWindow.shift();
+      const sum7 = recentTssWindow.reduce((a,b) => a + b, 0);
+      const avg7 = sum7 / recentTssWindow.length;
+      const baseline = Math.max(35, avg7);
+
+      if (tss > baseline) {
+        const excess = tss - baseline;
+        const spikeFactor = Math.pow(tss / baseline, 0.3);
+        deficit = (deficit * holeDecay) - (excess * spikeFactor);
+      } else if (tss <= 15) {
+        const gain = Math.max(10, 45 - (tss * 1.2));
+        deficit = (deficit * holeDecay) + gain;
+      } else {
+        const drag = Math.max(0, daysSinceRest - 3) * 3.5;
+        deficit = (deficit * holeDecay) - drag;
+      }
+      deficit = Math.min(15, deficit);
+
+      results.push({
+        date: cur,
+        tss,
+        ctl: Math.round(pCtl * 10) / 10,
+        actualCtl: null,
+        plannedCtl: Math.round(pCtl * 10) / 10,
+        atl: Math.round(pAtl * 10) / 10,
+        plannedAtl: Math.round(pAtl * 10) / 10,
+        tsb: Math.round((pCtl - pAtl) * 10) / 10,
+        plannedTsb: Math.round((pCtl - pAtl) * 10) / 10,
+        acb: Math.round(deficit * 10) / 10,
+        avg7: Math.round(avg7 * 10) / 10,
+        daysSinceRest,
+        isFuture: true,
+        isPlanned: !!plan
+      });
+    }
     cur = addDays(cur, 1);
   }
   return results;
@@ -759,12 +1007,113 @@ function getTodayStats() {
   return { ...t, tss7 };
 }
 
+// ─── Collapsible Charts ─────────────────────────────────────────────────────
+const CHART_KEYS = ['fitness', 'form', 'acb'];
+
+function getChartCollapseState() {
+  try {
+    return JSON.parse(localStorage.getItem('charts_collapsed_v1') || '{}');
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveChartCollapseState(map) {
+  try {
+    localStorage.setItem('charts_collapsed_v1', JSON.stringify(map));
+  } catch (e) {}
+}
+
+function updateChartCardUI(key, isCollapsed) {
+  const cardId = key === 'fitness' ? 'cardFitness' : (key === 'form' ? 'cardForm' : 'cardACB');
+  const card = document.getElementById(cardId);
+  if (!card) return;
+  const icon = document.getElementById(key === 'fitness' ? 'iconFitness' : (key === 'form' ? 'iconForm' : 'iconACB'));
+  const badge = document.getElementById(key === 'fitness' ? 'badgeFitness' : (key === 'form' ? 'badgeForm' : 'badgeACB'));
+  card.classList.toggle('collapsed', isCollapsed);
+  if (icon) icon.textContent = isCollapsed ? '▼' : '▲';
+  if (badge) badge.textContent = isCollapsed ? '▼ Expand' : '▲ Collapse';
+}
+
+function updateMasterToggleButton() {
+  const btn = document.getElementById('btnToggleAllCharts');
+  if (!btn) return;
+  const state = getChartCollapseState();
+  const allCollapsed = CHART_KEYS.every(k => !!state[k]);
+  btn.innerHTML = allCollapsed ? '📊 Show Charts' : '📊 Hide Charts';
+}
+
+function isPlannedFitnessVisible() {
+  const val = localStorage.getItem('show_planned_fitness_v1');
+  return val === null ? true : val === 'true';
+}
+
+function setPlannedFitnessVisible(visible) {
+  try {
+    localStorage.setItem('show_planned_fitness_v1', visible ? 'true' : 'false');
+  } catch (e) {}
+  const chk = document.getElementById('chkPlannedFitness');
+  if (chk) chk.checked = visible;
+  renderCharts();
+}
+
+function togglePlannedFitness(checked) {
+  if (checked !== undefined) {
+    setPlannedFitnessVisible(checked);
+  } else {
+    setPlannedFitnessVisible(!isPlannedFitnessVisible());
+  }
+}
+
+function applySavedChartState() {
+  const state = getChartCollapseState();
+  for (const k of CHART_KEYS) {
+    updateChartCardUI(k, !!state[k]);
+  }
+  updateMasterToggleButton();
+  const chk = document.getElementById('chkPlannedFitness');
+  if (chk) chk.checked = isPlannedFitnessVisible();
+}
+
+function toggleChartCard(key) {
+  const state = getChartCollapseState();
+  state[key] = !state[key];
+  saveChartCollapseState(state);
+  updateChartCardUI(key, state[key]);
+  updateMasterToggleButton();
+  renderCharts();
+  setTimeout(() => {
+    if (cFitness) cFitness.resize();
+    if (cForm) cForm.resize();
+    if (cACB) cACB.resize();
+  }, 250);
+}
+
+function toggleAllCharts() {
+  const state = getChartCollapseState();
+  const allCollapsed = CHART_KEYS.every(k => !!state[k]);
+  const newCollapsed = !allCollapsed;
+  for (const k of CHART_KEYS) {
+    state[k] = newCollapsed;
+    updateChartCardUI(k, newCollapsed);
+  }
+  saveChartCollapseState(state);
+  updateMasterToggleButton();
+  renderCharts();
+  setTimeout(() => {
+    if (cFitness) cFitness.resize();
+    if (cForm) cForm.resize();
+    if (cACB) cACB.resize();
+  }, 250);
+}
+
 // ─── Charts ─────────────────────────────────────────────────────────────────
 let cFitness = null, cForm = null, cACB = null;
 
 function renderCharts() {
   const pmc = computePMC();
   const today = todayStr();
+  const chartState = getChartCollapseState();
 
   // Chart window follows the active tab
   let chartStart, chartEnd;
@@ -789,9 +1138,11 @@ function renderCharts() {
   const todayIdx = vis.findIndex(d => d.date === today);
   const labels = vis.map(d => d.date);
 
-  // TSS bars: completed (past Strava) vs planned (future targets)
+  const showPlanned = isPlannedFitnessVisible();
+
+  // TSS bars: completed (past Strava) vs planned (future targets + uncompleted today)
   const tssComp = vis.map(d => (!d.isFuture && state.completed[d.date]?.tss > 0) ? state.completed[d.date].tss : null);
-  const tssPlan = vis.map(d => (d.isFuture && state.planned[d.date]?.tss > 0) ? state.planned[d.date].tss : null);
+  const tssPlan = vis.map(d => ((d.isFuture || (d.date === today && !state.completed[d.date])) && state.planned[d.date]?.tss > 0) ? state.planned[d.date].tss : null);
 
   // Scale TSS y-axis so bars sit in bottom 25%
   const maxTSS = Math.max(...vis.map(d => d.tss), 50) * 4;
@@ -811,95 +1162,65 @@ function renderCharts() {
   };
 
   // ── Fitness chart ──
-  const ctlData = vis.map(d => d.ctl);
-  const atlData = vis.map(d => d.atl);
-  const currentCTL = ctlData.find((_, i) => vis[i].date === today) || 0;
+  if (chartState['fitness']) {
+    if (cFitness) { cFitness.destroy(); cFitness = null; }
+  } else {
+    const actualCtlData = vis.map(d => d.date <= today ? d.ctl : null);
+    const plannedCtlData = vis.map(d => d.plannedCtl);
+    const atlData = vis.map(d => (!showPlanned && d.date > today) ? null : (d.date > today ? (d.plannedAtl ?? d.atl) : d.atl));
+    const currentCTL = actualCtlData.find((_, i) => vis[i].date === today) || 0;
 
-  // Optimal Ramp Corridor (+3.5 to +6.0 CTL/week) — Active ONLY during Base & Build phases
-  const corridorUpper = [];
-  const corridorLower = [];
-
-  vis.forEach((d) => {
-    const curDate = d.date;
-    // Find active phase for this date
-    const phase = (state.phases || []).find(p => curDate >= p.start && curDate <= p.end);
-    const pName = (phase?.name || '').toLowerCase();
-    const isBuildOrBase = pName.includes('base') || pName.includes('build');
-
-    if (isBuildOrBase && phase) {
-      // Starting CTL at phase anchor
-      const startPmc = pmc.find(p => p.date === phase.start) || vis[0] || d;
-      const baseCTL = startPmc.ctl || d.ctl;
-      const daysIntoPhase = daysBetween(phase.start, curDate);
-
-      // Optimal ramp: +3.5 to +6.0 CTL / week (+0.5 to +0.86 / day)
-      const low = Math.round((baseCTL + (daysIntoPhase * (3.5 / 7.0))) * 10) / 10;
-      const high = Math.round((baseCTL + (daysIntoPhase * (6.0 / 7.0))) * 10) / 10;
-      corridorLower.push(low);
-      corridorUpper.push(high);
-    } else {
-      // Race / Taper / Peak phases: no ramp corridor
-      corridorLower.push(null);
-      corridorUpper.push(null);
-    }
-  });
-
-  if (cFitness) cFitness.destroy();
-  cFitness = new Chart(document.getElementById('chartFitness').getContext('2d'), {
-    data: {
-      labels,
-      datasets: [
-        {
-          type: 'bar', label: 'TSS (completed)',
-          data: tssComp, yAxisID: 'yTSS',
-          backgroundColor: 'rgba(148,163,184,0.25)', borderWidth: 0, order: 10
-        },
-        {
-          type: 'bar', label: 'TSS (planned)',
-          data: tssPlan, yAxisID: 'yTSS',
-          backgroundColor: 'rgba(148,163,184,0.12)', borderWidth: 0, order: 10
-        },
-        {
-          type: 'line', label: 'Fitness (CTL)', data: ctlData,
-          borderColor: '#38bdf8', borderWidth: 2.5, pointRadius: 0, tension: 0.3,
-          yAxisID: 'yPMC', order: 1,
-          fill: { target: 'origin', above: 'rgba(56,189,248,0.06)', below: 'transparent' },
-          segment: { borderDash: ctx => ctx.p1DataIndex > todayIdx ? [6,3] : [] }
-        },
-        {
-          type: 'line', label: 'Fatigue (ATL)', data: atlData,
-          borderColor: '#a78bfa', borderWidth: 2.5, pointRadius: 0, tension: 0.3,
-          yAxisID: 'yPMC', order: 2,
-          segment: { borderDash: ctx => ctx.p1DataIndex > todayIdx ? [6,3] : [] }
-        },
-        {
-          type: 'line', label: 'Optimal Ramp Max (+6/wk)', data: corridorUpper,
-          borderColor: '#38bdf8', borderWidth: 1.5, borderDash: [4, 3],
-          pointRadius: 0, tension: 0.1, yAxisID: 'yPMC', order: 4, fill: false,
-          spanGaps: false
-        },
-        {
-          type: 'line', label: 'Optimal Ramp Min (+3.5/wk)', data: corridorLower,
-          borderColor: '#38bdf8', borderWidth: 1.5, borderDash: [4, 3],
-          pointRadius: 0, tension: 0.1, yAxisID: 'yPMC', order: 4,
-          fill: '-1',
-          backgroundColor: 'rgba(56, 189, 248, 0.16)',
-          spanGaps: false
-        }
-      ]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            title: ctx => {
-              const d = vis[ctx[0].dataIndex];
-              return d ? fmtShort(d.date) : '';
-            },
-            label: ctx => ctx.parsed.y != null ? `${ctx.dataset.label}: ${Math.round(ctx.parsed.y * 10)/10}` : null,
+    if (cFitness) cFitness.destroy();
+    cFitness = new Chart(document.getElementById('chartFitness').getContext('2d'), {
+      data: {
+        labels,
+        datasets: [
+          {
+            type: 'bar', label: 'TSS (completed)',
+            data: tssComp, yAxisID: 'yTSS',
+            backgroundColor: 'rgba(148,163,184,0.25)', borderWidth: 0, order: 10
+          },
+          {
+            type: 'bar', label: 'TSS (planned)',
+            data: tssPlan, yAxisID: 'yTSS',
+            backgroundColor: 'rgba(148,163,184,0.12)', borderWidth: 0, order: 10
+          },
+          {
+            type: 'line', label: 'Fitness (CTL)', data: actualCtlData,
+            borderColor: '#38bdf8', borderWidth: 2.5, pointRadius: 0, tension: 0.3,
+            yAxisID: 'yPMC', order: 1,
+            fill: { target: 'origin', above: 'rgba(56,189,248,0.06)', below: 'transparent' }
+          },
+          {
+            type: 'line', label: 'Planned Fitness', data: plannedCtlData,
+            borderColor: '#38bdf8', borderWidth: 2.5, borderDash: [5, 4],
+            pointRadius: 0, tension: 0.3, yAxisID: 'yPMC', order: 1,
+            fill: false, spanGaps: false,
+            hidden: !showPlanned
+          },
+          {
+            type: 'line', label: 'Fatigue (ATL)', data: atlData,
+            borderColor: '#a78bfa', borderWidth: 2.5, pointRadius: 0, tension: 0.3,
+            yAxisID: 'yPMC', order: 2,
+            segment: { borderDash: ctx => ctx.p1DataIndex > todayIdx ? [6,3] : [] }
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: ctx => {
+                const d = vis[ctx[0].dataIndex];
+                return d ? fmtShort(d.date) : '';
+              },
+              label: ctx => {
+                if (ctx.parsed.y == null) return null;
+                return `${ctx.dataset.label}: ${Math.round(ctx.parsed.y * 10)/10}`;
+              },
             afterBody: ctx => {
               const d = vis[ctx[0].dataIndex];
               if (!d) return [];
@@ -935,9 +1256,13 @@ function renderCharts() {
       }
     }
   });
+  }
 
   // ── Form chart ──
-  const tsbData = vis.map(d => d.tsb);
+  if (chartState['form']) {
+    if (cForm) { cForm.destroy(); cForm = null; }
+  } else {
+    const tsbData = vis.map(d => d.tsb);
   const allTSB = tsbData.filter(v => v !== null);
   const tsbMin = Math.min(-35, ...allTSB) - 5;
   const tsbMax = Math.max(15, ...allTSB) + 5;
@@ -1026,9 +1351,13 @@ function renderCharts() {
       }
     }
   });
+  }
 
   // ── Acute Recovery Balance (ACB) chart ──
-  const acbData = vis.map(d => d.acb);
+  if (chartState['acb']) {
+    if (cACB) { cACB.destroy(); cACB = null; }
+  } else {
+    const acbData = vis.map(d => d.acb);
   const allACB = acbData.filter(v => v !== null && !isNaN(v));
   const acbMin = Math.min(-45, ...allACB) - 5;
   const acbMax = Math.max(15, ...allACB) + 5;
@@ -1123,6 +1452,7 @@ function renderCharts() {
       }
     }
   });
+  }
 
   // Chart range label
   const weeks = Math.round(daysBetween(chartStart, chartEnd) / 7);
@@ -1373,21 +1703,35 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
       const tr = tbody.insertRow();
       tr.className = `day-row${isToday?' is-today':''}`;
       tr.onclick = () => openWorkoutModal(d);
-      const dCtl = deltaText(pDay?.ctl, prevDay?.ctl);
-      const dCtlStyle = deltaStyle(pDay?.ctl, prevDay?.ctl);
-      const dTsb = deltaText(tsbVal, prevDay?.tsb ?? null);
-      const dTsbStyle = deltaStyle(tsbVal, prevDay?.tsb ?? null);
+      const curCtl = (isToday && pDay?.plannedCtl != null) ? pDay.plannedCtl : pDay?.ctl;
+      const prevCtl = (isToday && prevDay?.plannedCtl != null) ? prevDay.plannedCtl : prevDay?.ctl;
+      const dCtl = deltaText(curCtl, prevCtl);
+      const dCtlStyle = deltaStyle(curCtl, prevCtl);
+      const curTsb = (isToday && pDay?.plannedTsb != null) ? pDay.plannedTsb : tsbVal;
+      const prevTsb = (isToday && prevDay?.plannedTsb != null) ? prevDay.plannedTsb : (prevDay?.tsb ?? null);
+      const dTsb = deltaText(curTsb, prevTsb);
+      const dTsbStyle = deltaStyle(curTsb, prevTsb);
       if (w) {
         const hasEffort = (w.tss && w.tss > 0) || (w.duration_minutes && w.duration_minutes > 0);
         const isNotRest = !w.name || !w.name.toLowerCase().includes('rest');
         let garminBtn = '';
         let zwiftBtn = '';
         if (hasEffort && isNotRest) {
+          const raceUrl = getEcroRaceUrl(d, w);
           const zwiftSent = getZwiftSentMap()[d];
-          if (zwiftSent) {
-            zwiftBtn = `<button type="button" class="btn-zwift sent" title="Saved to Zwift (${escapeHtml(zwiftSent.filename || '')}). Click to re-send." onclick="event.stopPropagation(); sendToZwift('${d}', this)">✓ Zwift</button>`;
+          const pushZwiftBtn = zwiftSent
+            ? `<button type="button" class="btn-zwift sent" title="Saved to Zwift (${escapeHtml(zwiftSent.filename || '')}). Click to re-send." onclick="event.stopPropagation(); sendToZwift('${d}', this)">✓ Zwift</button>`
+            : `<button type="button" class="btn-zwift" title="Send workout to Zwift custom workouts" onclick="event.stopPropagation(); sendToZwift('${d}', this)">🚴 Zwift</button>`;
+
+          if (raceUrl) {
+            const hasStructuredSteps = (w.notes || '').includes('[warmup]') || (w.notes || '').includes('[main set]') || (w.notes || '').includes('warmup');
+            if (hasStructuredSteps) {
+              zwiftBtn = `<a href="${raceUrl}" target="_blank" rel="noopener noreferrer" class="btn-zwift race" title="Open ECRO race schedule page & sign up for a start time on Zwift" onclick="event.stopPropagation();">🏁 Race ↗</a>${pushZwiftBtn}`;
+            } else {
+              zwiftBtn = `<a href="${raceUrl}" target="_blank" rel="noopener noreferrer" class="btn-zwift race" title="Open ECRO race schedule page & sign up for a start time on Zwift" onclick="event.stopPropagation();">🏁 Zwift Race ↗</a>`;
+            }
           } else {
-            zwiftBtn = `<button type="button" class="btn-zwift" title="Send workout to Zwift custom workouts" onclick="event.stopPropagation(); sendToZwift('${d}', this)">🚴 Zwift</button>`;
+            zwiftBtn = pushZwiftBtn;
           }
 
           const sentInfo = getGarminSentMap()[d];
@@ -1405,7 +1749,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
           <td class="td-dur">${fmtDuration(w.duration_minutes)}</td>
           <td class="td-ctl" style="${dCtlStyle}">${dCtl}</td>
           <td class="td-tsb" style="${dTsbStyle}">${dTsb}</td>
-          <td class="td-notes">${w.notes || ''}</td>`;
+          <td class="td-notes">${formatNotes(w.notes)}</td>`;
       } else {
         tr.innerHTML = `
           <td class="td-day"><span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span></td>
@@ -1490,10 +1834,24 @@ function openWorkoutModal(ds) {
   const hasEffort = (w?.tss && w.tss > 0) || (w?.duration_minutes && w.duration_minutes > 0);
   const isNotRest = !w?.name || !w.name.toLowerCase().includes('rest');
 
+  const raceBtn = document.getElementById('wRaceBtn');
+  const raceUrl = getEcroRaceUrl(ds, w);
+  if (raceBtn) {
+    if (raceUrl) {
+      raceBtn.style.display = 'inline-flex';
+      raceBtn.href = raceUrl;
+      raceBtn.title = 'Open ECRO race schedule page to sign up on Zwift';
+    } else {
+      raceBtn.style.display = 'none';
+    }
+  }
+
   const zwiftBtn = document.getElementById('wZwiftBtn');
   if (zwiftBtn) {
     if (isFuture && hasEffort && isNotRest) {
       zwiftBtn.style.display = 'inline-flex';
+      zwiftBtn.classList.remove('race');
+      zwiftBtn.onclick = () => sendModalWorkoutToZwift();
       const sentInfo = getZwiftSentMap()[ds];
       if (sentInfo) {
         zwiftBtn.classList.add('sent');
@@ -2067,6 +2425,51 @@ async function editTssOverride(date, computed, current) {
   refresh();
 }
 
+// ─── ECRO Race Integration ────────────────────────────────────────────────
+const ECRO_RACES = {
+  "2026-11-11": "https://ecro.app/rider/races/7U7u8ArIpXXulRNyc24w",
+  "2026-11-14": "https://ecro.app/rider/races/f3rROqfMF03TjTBHc3kq",
+  "2026-11-18": "https://ecro.app/rider/races/1Uh0bpynma1dbirUFvmZ",
+  "2026-11-21": "https://ecro.app/rider/races/UH9BgwgeiBBUpktpEgyI",
+  "2026-11-25": "https://ecro.app/rider/races/hsSSm8A1jdIRMU1t2aKA",
+  "2026-12-02": "https://ecro.app/rider/races/4b4bOYey92rfzGPl1OXI",
+  "2026-12-05": "https://ecro.app/rider/races/8QYHNbFaCcZtXIw2VeEz",
+  "2026-12-09": "https://ecro.app/rider/races/NgGhzNEVwmyLjzTrPLQm",
+  "2026-12-12": "https://ecro.app/rider/races/OVyNRU19Noc8myTdX7UK",
+  "2026-12-16": "https://ecro.app/rider/races/Uy28cyFJi6SGM1fBx6Xn",
+  "2026-12-19": "https://ecro.app/rider/races/SvfnBxJXlkqusOI94ZXO",
+  "2027-01-06": "https://ecro.app/rider/races/szgt96O47VeDUKeOgigD",
+  "2027-01-09": "https://ecro.app/rider/races/hNeswdcY95AYMNNW7fyY",
+  "2027-01-13": "https://ecro.app/rider/races/soXKQ7IuwxQJ75EzbwZ3",
+  "2027-01-16": "https://ecro.app/rider/races/lLmAvIJiR84zeSKMp4Vk",
+  "2027-01-20": "https://ecro.app/rider/races/sp3OUJlKZldgho4Ta1i7",
+  "2027-01-23": "https://ecro.app/rider/races/5ol7vQXmoMedyuN8i2pS"
+};
+
+function getEcroRaceUrl(dateStr, workout) {
+  if (!workout) return null;
+  const name = (workout.name || '').toLowerCase();
+  const notes = (workout.notes || '').toLowerCase();
+  const isRace = name.includes('ecro') || 
+                 name.includes('race') || 
+                 name.includes('itt') || 
+                 name.includes('🏁') || 
+                 notes.includes('ecro.app/rider/races/');
+  if (!isRace) return null;
+
+  if (ECRO_RACES[dateStr]) return ECRO_RACES[dateStr];
+  const m = (workout.notes || '').match(/https:\/\/ecro\.app\/rider\/races\/[A-Za-z0-9_-]+/);
+  return m ? m[0] : null;
+}
+
+function formatNotes(notes) {
+  if (!notes) return '';
+  return escapeHtml(notes).replace(
+    /(https?:\/\/[^\s]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:underline;" onclick="event.stopPropagation();">$1</a>'
+  );
+}
+
 // ─── Zwift Integration ────────────────────────────────────────────────────
 function getZwiftSentMap() {
   try {
@@ -2243,6 +2646,7 @@ function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); }
 // ─── Boot ──────────────────────────────────────────────────────────────────────
 (async () => {
   await loadState();
+  applySavedChartState();
   renderStats();
   renderCharts();
   renderWorkoutTable();

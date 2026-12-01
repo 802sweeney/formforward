@@ -130,14 +130,19 @@ def build_zwo_xml(formatted_name, description, notes, duration_min=60, ftp=278):
 
     parts = [p.strip() for p in (notes or '').split('|') if p.strip()]
     has_elements = False
+    has_cooldown = False
 
     for p in parts:
         p_lower = p.lower()
+        if any(p_lower.startswith(prefix) for prefix in ['[context]', '[note', '[tip', '[coach', '[meta', 'context:', 'note:']) or '[context]' in p_lower:
+            continue
         if any(marker in p_lower for marker in [
             'days to race', 'circumvictory is now', 'a race:',
             'monday recovery', 'friday buffer', 'complete rest',
             'final long aerobic', 'leave nothing out there', 'open the engine'
         ]):
+            continue
+        if has_cooldown:
             continue
 
         # Warmup
@@ -164,10 +169,11 @@ def build_zwo_xml(formatted_name, description, notes, duration_min=60, ftp=278):
                 'pace': '0'
             })
             has_elements = True
+            has_cooldown = True
             continue
 
-        # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery
-        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)/\s*(\d+)\s*(min|m|s|sec)\b(.*)', p)
+        # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery or 3x15 min with 4 min recovery
+        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)(?:/|with)\s*(\d+)\s*(min|m|s|sec)\b(.*)', p, re.IGNORECASE)
         if m_rep:
             reps = int(m_rep.group(1))
             work_val = int(m_rep.group(2))
