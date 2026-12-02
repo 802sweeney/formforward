@@ -78,3 +78,12 @@ Every workout's `notes` field is expected to account for 100% of its `duration_m
 ```
 
 Example (60 min VO2max session): `15min warmup ramp 135-205W | 5x5min@285W / 3min@155W between sets | 8min cooldown` = 15 + (5x5 + 4x3) + 8 = 60 minutes. The Garmin and Zwift workout generators both parse this structure to build their respective step/interval formats.
+
+## RoboPacer routing (`robopacer.py`)
+
+A locked ERG-mode block longer than about 20 continuous minutes is mentally dead: the power trace doesn't move and there's nothing to react to, even if it's physically appropriate. `robopacer.py` parses a workout's `notes` the same way the Zwift/Garmin generators do and finds the longest *continuous* work bout: the per-rep duration for a `NxM min` repeat group (since recoveries already break those up), or the full duration for a single steady block.
+
+- **Over 20 minutes** (long Z2/endurance/tempo rides): no ERG file is generated. The suggestion is a Zwift RoboPacer to ride with instead, picked by matching the workout's target wattage (converted to W/kg using the athlete's `weight_lbs` setting) against the current 14-pacer roster. RoboPacers are bot-led group rides in Watopia that hold a steady W/kg target on real, dynamically drafted terrain, so the effort stays on-target without an artificially flat power trace.
+- **20 minutes or less** (sweet spot, threshold, over-unders, etc.): unchanged, continues to use the structured custom-workout push to Zwift (`zwift_workout.py`) or Garmin Connect (`push_garmin_workout.py`).
+
+`server.py` computes this per planned day in `load_all()` and attaches it as `planned[date]['robopacer']`; the frontend swaps the Zwift/Garmin push buttons for a RoboPacer badge when it's present, and the `/api/zwift/push` and `/api/garmin/push` handlers refuse the push server-side as a defensive backstop. The roster (name -> W/kg) is a hardcoded snapshot and needs a manual update if Zwift changes the lineup again.

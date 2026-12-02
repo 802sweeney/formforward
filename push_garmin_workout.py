@@ -205,14 +205,19 @@ def parse_workout_steps(name, notes, total_duration_min=60):
     order = 1
     parts = [p.strip() for p in (notes or '').split('|') if p.strip()]
 
+    has_cooldown = False
     for p in parts:
         p_lower = p.lower()
-        # Skip pure coaching commentary sentences
+        # Skip context/coaching-commentary annotations, not actual steps
+        if any(p_lower.startswith(prefix) for prefix in ['[context]', '[note', '[tip', '[coach', '[meta', 'context:', 'note:']) or '[context]' in p_lower:
+            continue
         if any(marker in p_lower for marker in [
             'days to race', 'circumvictory is now', 'a race:',
             'monday recovery', 'friday buffer', 'complete rest',
             'final long aerobic', 'leave nothing out there', 'open the engine'
         ]):
+            continue
+        if has_cooldown:
             continue
 
         # Warmup check
@@ -229,10 +234,11 @@ def parse_workout_steps(name, notes, total_duration_min=60):
             secs = int(m_time.group(1)) * 60 if m_time else 600
             steps.append(cooldown(order, secs))
             order += 1
+            has_cooldown = True
             continue
 
-        # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery
-        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)/\s*(\d+)\s*(min|m|s|sec)\b(.*)', p)
+        # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery or 3x12 min with 4 min recovery
+        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)(?:/|with)\s*(\d+)\s*(min|m|s|sec)\b(.*)', p, re.IGNORECASE)
         if m_rep:
             reps = int(m_rep.group(1))
             work_val = int(m_rep.group(2))

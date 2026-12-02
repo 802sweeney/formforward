@@ -70,6 +70,7 @@ INITIAL_MEMORIES = [
     ("rule", "Workout Descriptions: Every workout description MUST account for 100% of the total duration (Warmup + all intervals + all recoveries + cooldown = duration_minutes). Format: [warmup] | [main set] | [cooldown] | [notes]."),
     ("goal", "Target: Maintain progressive overload in Build phases, with CTL target ~45-48 and positive TSB (+7 to +12) on key race mornings."),
     ("observation", "Outdoor rides run hotter than Zwift/indoor rides; adjust TSS targets accordingly for outdoor long rides."),
+    ("rule", "RoboPacer rule: any single continuous work interval over 20 minutes (long Z2/endurance/tempo steady efforts) is mentally boring in a locked ERG block and should be written as a steady wattage/zone target as usual (e.g. '55 min steady Z2 aerobic endurance, 180-200W') -- the app automatically detects this and tells the athlete which Zwift RoboPacer to ride with instead of pushing an ERG file, so no extra phrasing is needed. Intervals of 20 minutes or less (sweet spot, threshold, over-unders, etc.) keep using structured custom ERG workouts pushed to Zwift/Garmin, since built-in recoveries already break up the monotony. When stepping up interval duration (e.g. 3x12 -> 3x15 sweet spot), stay at or under 20 min per rep."),
 ]
 
 def db_conn():

@@ -16,6 +16,8 @@ from datetime import date as dt_date, datetime, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
+from robopacer import robopacer_suggestion
+
 PORT = 5678
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB   = os.path.join(BASE, 'training.db')
@@ -110,11 +112,6 @@ def calc_activity_tss(row, ftp, lthr=155):
 
 def load_all():
     with db_conn() as c:
-        planned = {r['date']: {
-            'name': r['name'], 'tss': r['tss'],
-            'duration_minutes': r['duration_minutes'], 'notes': r['notes']
-        } for r in c.execute('SELECT * FROM workouts ORDER BY date')}
-
         raw = {r['key']: r['value'] for r in c.execute('SELECT key, value FROM settings')}
         settings = {
             'ftp': 278, 'lthr': 165, 'ctlDecay': 42, 'atlDecay': 7,
@@ -124,9 +121,18 @@ def load_all():
             try:    settings[k] = json.loads(v)
             except: settings[k] = v
 
-        ftp   = float(settings.get('ftp', 278))
-        lthr  = float(settings.get('lthr', 169))
-        today = dt_date.today().isoformat()
+        ftp        = float(settings.get('ftp', 278))
+        lthr       = float(settings.get('lthr', 169))
+        weight_lbs = settings.get('weight_lbs')
+        today      = dt_date.today().isoformat()
+
+        planned = {}
+        for r in c.execute('SELECT * FROM workouts ORDER BY date'):
+            planned[r['date']] = {
+                'name': r['name'], 'tss': r['tss'],
+                'duration_minutes': r['duration_minutes'], 'notes': r['notes'],
+                'robopacer': robopacer_suggestion(r['notes'], ftp=ftp, weight_lbs=weight_lbs)
+            }
 
         # Load manual TSS overrides
         overrides = {}
@@ -564,6 +570,14 @@ class Handler(BaseHTTPRequestHandler):
             if not name:
                 return self.send_json({'ok': False, 'error': f'No planned workout found for {date}'}, 404)
 
+            with db_conn() as c:
+                raw = {r['key']: r['value'] for r in c.execute('SELECT key, value FROM settings')}
+            settings = {k: (json.loads(v) if v else v) for k, v in raw.items()}
+            rp = robopacer_suggestion(notes, ftp=float(settings.get('ftp', 278)), weight_lbs=settings.get('weight_lbs'))
+            if rp:
+                pacer = rp.get('pacer_name') or 'the matching pacer'
+                return self.send_json({'ok': False, 'error': f"This session's main effort is {rp['duration_min']:.0f} min, over our 20-min ERG cutoff. Ride with RoboPacer {pacer} ({rp.get('pacer_wkg')} w/kg) in Zwift instead of pushing a structured workout."}, 400)
+
             try:
                 import push_garmin_workout
                 res = push_garmin_workout.push_workout(name, date, notes=notes, duration_minutes=duration_minutes)
@@ -601,6 +615,17 @@ class Handler(BaseHTTPRequestHandler):
 
             if not name:
                 return self.send_json({'ok': False, 'error': f'No planned workout found for {date}'}, 404)
+
+            with db_conn() as c:
+                weight_row = c.execute("SELECT value FROM settings WHERE key='weight_lbs'").fetchone()
+            weight_lbs = None
+            if weight_row and weight_row['value']:
+                try: weight_lbs = json.loads(weight_row['value'])
+                except Exception: weight_lbs = weight_row['value']
+            rp = robopacer_suggestion(notes, ftp=ftp, weight_lbs=weight_lbs)
+            if rp:
+                pacer = rp.get('pacer_name') or 'the matching pacer'
+                return self.send_json({'ok': False, 'error': f"This session's main effort is {rp['duration_min']:.0f} min, over our 20-min ERG cutoff. Ride with RoboPacer {pacer} ({rp.get('pacer_wkg')} w/kg) in Zwift instead of pushing a structured workout."}, 400)
 
             try:
                 import zwift_workout
