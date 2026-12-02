@@ -17,6 +17,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
 from robopacer import robopacer_suggestion
+from workout_profile import parse_workout_segments
 
 PORT = 5678
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -128,10 +129,15 @@ def load_all():
 
         planned = {}
         for r in c.execute('SELECT * FROM workouts ORDER BY date'):
+            try:
+                profile = parse_workout_segments(r['notes'], r['duration_minutes'], ftp)
+            except Exception:
+                profile = []
             planned[r['date']] = {
                 'name': r['name'], 'tss': r['tss'],
                 'duration_minutes': r['duration_minutes'], 'notes': r['notes'],
-                'robopacer': robopacer_suggestion(r['notes'], ftp=ftp, weight_lbs=weight_lbs)
+                'robopacer': robopacer_suggestion(r['notes'], ftp=ftp, weight_lbs=weight_lbs),
+                'profile': profile
             }
 
         # Load manual TSS overrides
