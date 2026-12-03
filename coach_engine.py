@@ -218,6 +218,11 @@ def assemble_coach_context():
         tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if 'tss_overrides' in tables:
             overrides = {r['date']: r['tss'] for r in c.execute('SELECT date, tss FROM tss_overrides')}
+
+        athlete_feedback = {}
+        if 'workout_feedback' in tables:
+            athlete_feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']}
+                                 for r in c.execute('SELECT date, rating, notes FROM workout_feedback')}
         
         # 4. Phases & Races
         phases = [dict(r) for r in c.execute('SELECT start_date, end_date, name FROM phases ORDER BY start_date').fetchall()]
@@ -369,6 +374,7 @@ def assemble_coach_context():
             'is_manual_override': is_override,
             'planned_workout': planned.get('name') if planned else None,
             'planned_tss': planned.get('tss', 0) if planned else 0,
+            'athlete_feedback': athlete_feedback.get(d_iso),
             'activities': act_details
         }
         last_14_days_training.append(day_record)
@@ -376,10 +382,12 @@ def assemble_coach_context():
         prefix = f"• {d_name}, {d.strftime('%b')} {d.day}: {round(day_tss, 1)} TSS"
         if is_today:
             prefix += " [TODAY]"
+        fb = athlete_feedback.get(d_iso)
+        fb_suffix = f" [athlete rated {fb['rating']}/5" + (f": \"{fb['notes']}\"]" if fb.get('notes') else "]") if fb else ""
         if is_rest:
-            summary_lines.append(f"{prefix} — Rest / Off (0 TSS)")
+            summary_lines.append(f"{prefix} — Rest / Off (0 TSS){fb_suffix}")
         else:
-            summary_lines.append(f"{prefix} ({round(day_min, 1)} min) — {'; '.join(act_text_parts)}")
+            summary_lines.append(f"{prefix} ({round(day_min, 1)} min) — {'; '.join(act_text_parts)}{fb_suffix}")
 
     last_14_days_summary = {
         'last_7_days_total_tss': round(past_7d_tss, 1),

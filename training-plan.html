@@ -291,6 +291,10 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
   transition: opacity 0.1s ease;
 }
 .profile-seg:hover { opacity: 0.75; }
+.fb-stars { display: flex; gap: 6px; font-size: 32px; line-height: 1; }
+.fb-star { cursor: pointer; color: var(--border); transition: color 0.1s ease, transform 0.1s ease; user-select: none; }
+.fb-star:hover { transform: scale(1.1); }
+.fb-star.filled { color: #eab308; }
 #toast-container {
   position: fixed;
   bottom: 24px;
@@ -760,6 +764,29 @@ input[type=file] { display: none; }
   </div>
 </div>
 
+<!-- Workout Feedback Modal -->
+<div class="overlay hidden" id="fbModal">
+  <div class="modal" style="width: 420px;">
+    <h2>How did it go?</h2>
+    <p id="fbSubtitle" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></p>
+    <div class="fg">
+      <label>Rating</label>
+      <div id="fbStars" class="fb-stars"></div>
+    </div>
+    <div class="fg" style="margin-top:10px;">
+      <label>Notes</label>
+      <textarea id="fbNotes" placeholder="How did it feel? Legs, motivation, anything worth remembering…"></textarea>
+    </div>
+    <div class="modal-foot">
+      <div></div>
+      <div class="right">
+        <button onclick="closeFeedbackModal()">Skip for now</button>
+        <button class="btn-primary" onclick="saveFeedback()">Save Feedback</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 // ─── State & API ─────────────────────────────────────────────────────────────
 const API = 'http://localhost:5678/api';
@@ -767,7 +794,8 @@ let state = {
   settings: { ftp: 250, lthr: 160, ctlDecay: 42, atlDecay: 7, startCTL: 0, startATL: 0, startDate: '' },
   planned: {},        // future targets: {date: {name,tss,duration_minutes,notes}}
   completed: {},      // immutable Strava history: {date: {tss,duration_minutes,name,sport_type}}
-  completedList: {}   // multi-activity days: {date: [{strava_id,name,sport_type,tss,duration_minutes}]}
+  completedList: {},  // multi-activity days: {date: [{strava_id,name,sport_type,tss,duration_minutes}]}
+  feedback: {}        // post-workout feedback: {date: {rating, notes}}
 };
 
 function showBanner(msg, color) {
@@ -2726,11 +2754,66 @@ async function sendModalWorkoutToGarmin() {
 function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); }
 
 // Close modals on overlay click
-['wModal','sModal','memModal'].forEach(id => {
+['wModal','sModal','memModal','fbModal'].forEach(id => {
   document.getElementById(id).addEventListener('click', e => {
     if (e.target.id === id) document.getElementById(id).classList.add('hidden');
   });
 });
+
+// ─── Post-Workout Feedback ────────────────────────────────────────────────────
+let fbCurrentDate = null;
+let fbRating = 0;
+
+function renderFbStars() {
+  const el = document.getElementById('fbStars');
+  el.innerHTML = [1,2,3,4,5].map(n =>
+    `<span class="fb-star${n <= fbRating ? ' filled' : ''}" onclick="setFbRating(${n})">★</span>`
+  ).join('');
+}
+function setFbRating(n) {
+  fbRating = (fbRating === n) ? n - 1 : n;  // clicking the current top star clears it
+  renderFbStars();
+}
+
+function findPendingFeedbackDate() {
+  const startDate = state.settings.feedback_start_date;
+  if (!startDate) return null;
+  const candidates = Object.keys(state.completed)
+    .filter(d => d >= startDate && !state.feedback[d])
+    .sort();
+  return candidates.length ? candidates[candidates.length - 1] : null;
+}
+
+function openFeedbackModal(date) {
+  fbCurrentDate = date;
+  fbRating = 0;
+  renderFbStars();
+  document.getElementById('fbNotes').value = '';
+  const c = state.completed[date];
+  const dt = parseDate(date);
+  const dateStr = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+  document.getElementById('fbSubtitle').textContent = `${dateStr} — ${c?.name || 'Workout'}`;
+  document.getElementById('fbModal').classList.remove('hidden');
+}
+function closeFeedbackModal() {
+  document.getElementById('fbModal').classList.add('hidden');
+}
+async function saveFeedback() {
+  const date = fbCurrentDate;
+  const notes = document.getElementById('fbNotes').value.trim();
+  try {
+    await apiFetch('/feedback', { method: 'POST', body: JSON.stringify({ date, rating: fbRating, notes }) });
+    state.feedback[date] = { rating: fbRating, notes };
+    closeFeedbackModal();
+    showToast('✓ Feedback saved', 2000, 'success');
+  } catch (err) {
+    showToast(`✗ Could not save feedback: ${escapeHtml(err.message)}`, 5000, 'error');
+  }
+}
+function maybeShowFeedbackPrompt() {
+  const date = findPendingFeedbackDate();
+  if (date) openFeedbackModal(date);
+}
 
 // ─── Boot ──────────────────────────────────────────────────────────────────────
 (async () => {
@@ -2739,6 +2822,7 @@ function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); }
   renderStats();
   renderCharts();
   renderWorkoutTable();
+  maybeShowFeedbackPrompt();
 })();
 </script>
 <div id="toast-container"></div>

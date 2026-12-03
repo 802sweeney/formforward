@@ -55,6 +55,19 @@ def init_db():
             date TEXT PRIMARY KEY,
             tss  REAL NOT NULL
         )''')
+        # Post-workout feedback: how the session actually felt
+        c.execute('''CREATE TABLE IF NOT EXISTS workout_feedback (
+            date       TEXT PRIMARY KEY,
+            rating     INTEGER NOT NULL,
+            notes      TEXT    DEFAULT "",
+            created_at TEXT    NOT NULL
+        )''')
+        # Only prompt for feedback on workouts completed from first-run onward —
+        # never retroactively nag about pre-existing history.
+        row = c.execute("SELECT value FROM settings WHERE key='feedback_start_date'").fetchone()
+        if not row:
+            c.execute('INSERT INTO settings (key,value) VALUES (?,?)',
+                      ('feedback_start_date', json.dumps(dt_date.today().isoformat())))
         c.commit()
     coach_engine.init_coach_db()
 
@@ -208,7 +221,12 @@ def load_all():
             phase_rows = c.execute('SELECT start_date, end_date, name FROM phases ORDER BY start_date').fetchall()
             phases = [{'start': r['start_date'], 'end': r['end_date'], 'name': r['name']} for r in phase_rows]
 
-    return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list, 'phases': phases}
+        feedback = {}
+        if 'workout_feedback' in tables:
+            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']}
+                        for r in c.execute('SELECT date, rating, notes FROM workout_feedback')}
+
+    return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list, 'phases': phases, 'feedback': feedback}
 
 
 def upsert_workout(date, w):
@@ -322,6 +340,9 @@ def write_snapshot():
             ).fetchall()
             workout_menu = [dict(r) for r in menu_rows]
 
+            feedback_rows = c.execute('SELECT date, rating, notes FROM workout_feedback').fetchall()
+            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']} for r in feedback_rows}
+
         snapshot = {
             'generated_at': datetime.now().isoformat(),
             'today':        today,
@@ -329,6 +350,7 @@ def write_snapshot():
             'phases':       phases,
             'races':        races,
             'workout_menu': workout_menu,
+            'feedback':     feedback,
             'activities':   activities,   # last 90 days, newest first
         }
 
@@ -471,6 +493,17 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute('INSERT OR REPLACE INTO tss_overrides (date, tss) VALUES (?,?)',
                               (date, float(tss)))
                 c.commit()
+            self.send_json({'ok': True})
+        elif p == '/api/feedback':
+            date = body.get('date')
+            rating = body.get('rating')
+            if not date or rating is None:
+                return self.send_json({'error': 'date and rating are required'}, 400)
+            with db_conn() as c:
+                c.execute('INSERT OR REPLACE INTO workout_feedback (date, rating, notes, created_at) VALUES (?,?,?,?)',
+                          (date, int(rating), body.get('notes', ''), datetime.now().isoformat()))
+                c.commit()
+            write_snapshot()
             self.send_json({'ok': True})
         elif p == '/api/coach/chat':
             coach_engine.init_coach_db()
