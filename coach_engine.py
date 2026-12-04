@@ -221,8 +221,8 @@ def assemble_coach_context():
 
         athlete_feedback = {}
         if 'workout_feedback' in tables:
-            athlete_feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']}
-                                 for r in c.execute('SELECT date, rating, notes FROM workout_feedback')}
+            athlete_feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']}
+                                 for r in c.execute('SELECT date, rating, notes, bottle FROM workout_feedback')}
         
         # 4. Phases & Races
         phases = [dict(r) for r in c.execute('SELECT start_date, end_date, name FROM phases ORDER BY start_date').fetchall()]

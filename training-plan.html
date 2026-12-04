@@ -295,6 +295,9 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
 .fb-star { cursor: pointer; color: var(--border); transition: color 0.1s ease, transform 0.1s ease; user-select: none; }
 .fb-star:hover { transform: scale(1.1); }
 .fb-star.filled { color: #eab308; }
+.fb-bottle { display: flex; gap: 16px; }
+.fb-bottle-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; font-weight: 400; }
+.fb-bottle-opt input { cursor: pointer; }
 #toast-container {
   position: fixed;
   bottom: 24px;
@@ -772,6 +775,13 @@ input[type=file] { display: none; }
     <div class="fg">
       <label>Rating</label>
       <div id="fbStars" class="fb-stars"></div>
+    </div>
+    <div class="fg" style="margin-top:10px;">
+      <label>Bottle</label>
+      <div class="fb-bottle">
+        <label class="fb-bottle-opt"><input type="radio" name="fbBottle" value="water" checked> 💧 Water</label>
+        <label class="fb-bottle-opt"><input type="radio" name="fbBottle" value="mix"> 🧪 Mix</label>
+      </div>
     </div>
     <div class="fg" style="margin-top:10px;">
       <label>Notes</label>
@@ -2789,6 +2799,7 @@ function openFeedbackModal(date) {
   fbRating = 0;
   renderFbStars();
   document.getElementById('fbNotes').value = '';
+  document.querySelector('input[name="fbBottle"][value="water"]').checked = true;
   const c = state.completed[date];
   const dt = parseDate(date);
   const dateStr = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -2801,9 +2812,10 @@ function closeFeedbackModal() {
 async function saveFeedback() {
   const date = fbCurrentDate;
   const notes = document.getElementById('fbNotes').value.trim();
+  const bottle = document.querySelector('input[name="fbBottle"]:checked')?.value || 'water';
   try {
-    await apiFetch('/feedback', { method: 'POST', body: JSON.stringify({ date, rating: fbRating, notes }) });
-    state.feedback[date] = { rating: fbRating, notes };
+    await apiFetch('/feedback', { method: 'POST', body: JSON.stringify({ date, rating: fbRating, notes, bottle }) });
+    state.feedback[date] = { rating: fbRating, notes, bottle };
     closeFeedbackModal();
     showToast('✓ Feedback saved', 2000, 'success');
   } catch (err) {

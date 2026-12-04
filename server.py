@@ -60,8 +60,12 @@ def init_db():
             date       TEXT PRIMARY KEY,
             rating     INTEGER NOT NULL,
             notes      TEXT    DEFAULT "",
+            bottle     TEXT    DEFAULT "water",
             created_at TEXT    NOT NULL
         )''')
+        fb_cols = {r['name'] for r in c.execute('PRAGMA table_info(workout_feedback)')}
+        if 'bottle' not in fb_cols:
+            c.execute('ALTER TABLE workout_feedback ADD COLUMN bottle TEXT DEFAULT "water"')
         # Only prompt for feedback on workouts completed from first-run onward —
         # never retroactively nag about pre-existing history.
         row = c.execute("SELECT value FROM settings WHERE key='feedback_start_date'").fetchone()
@@ -223,8 +227,8 @@ def load_all():
 
         feedback = {}
         if 'workout_feedback' in tables:
-            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']}
-                        for r in c.execute('SELECT date, rating, notes FROM workout_feedback')}
+            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']}
+                        for r in c.execute('SELECT date, rating, notes, bottle FROM workout_feedback')}
 
     return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list, 'phases': phases, 'feedback': feedback}
 
@@ -340,8 +344,8 @@ def write_snapshot():
             ).fetchall()
             workout_menu = [dict(r) for r in menu_rows]
 
-            feedback_rows = c.execute('SELECT date, rating, notes FROM workout_feedback').fetchall()
-            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes']} for r in feedback_rows}
+            feedback_rows = c.execute('SELECT date, rating, notes, bottle FROM workout_feedback').fetchall()
+            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']} for r in feedback_rows}
 
         snapshot = {
             'generated_at': datetime.now().isoformat(),
@@ -499,9 +503,12 @@ class Handler(BaseHTTPRequestHandler):
             rating = body.get('rating')
             if not date or rating is None:
                 return self.send_json({'error': 'date and rating are required'}, 400)
+            bottle = body.get('bottle', 'water')
+            if bottle not in ('water', 'mix'):
+                bottle = 'water'
             with db_conn() as c:
-                c.execute('INSERT OR REPLACE INTO workout_feedback (date, rating, notes, created_at) VALUES (?,?,?,?)',
-                          (date, int(rating), body.get('notes', ''), datetime.now().isoformat()))
+                c.execute('INSERT OR REPLACE INTO workout_feedback (date, rating, notes, bottle, created_at) VALUES (?,?,?,?,?)',
+                          (date, int(rating), body.get('notes', ''), bottle, datetime.now().isoformat()))
                 c.commit()
             write_snapshot()
             self.send_json({'ok': True})
