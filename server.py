@@ -528,7 +528,7 @@ class Handler(BaseHTTPRequestHandler):
 
             # Fetch prior history before saving current user message
             with db_conn() as c:
-                hist_rows = c.execute('SELECT role, content FROM coach_messages ORDER BY id DESC LIMIT 10').fetchall()
+                hist_rows = c.execute('SELECT role, content, created_at FROM coach_messages ORDER BY id DESC LIMIT 10').fetchall()
                 hist = [dict(r) for r in hist_rows]
                 hist.reverse()
 

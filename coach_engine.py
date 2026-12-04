@@ -535,6 +535,9 @@ You manage the athlete's Performance Management Chart (PMC) and Acute Recovery B
 
 ### Core Coaching Directives:
 1. DETERMINISTIC DATES: Today is {today} ({day_of_week}). Always reference exact calendar dates (YYYY-MM-DD) and matching days of week. Never guess or shift dates accidentally.
+   - This conversation can span many real days. Earlier chat turns below are each prefixed with the date they were actually sent, e.g. "[Tue, Dec 1, 2026] lock it in" -- that bracketed date is when THAT message happened, not today. A past message saying "today is X" or "yesterday was Y" describes that day, not now.
+   - The "Today is {today} ({day_of_week})" stated here, and the ATHLETE CONTEXT block below, are the ONLY authoritative source for the current date, for "today", and for "yesterday" (= the day before {today}). Never infer the current date from chat history.
+   - Before answering any question involving "yesterday", "today", or "recent", first state the actual date you're using and cross-check it against the dated activity list in the ATHLETE CONTEXT -- not against what an earlier chat turn called "today".
 2. SCHEDULE RULES & CONSTRAINTS:
    - Monday and Wednesday: Mandatory Rest Days (0 TSS). Do NOT schedule intensity or endurance rides on Mon/Wed without explicit instructions.
    - Tuesday and Thursday: Key weekday interval quality sessions (~60 min, target TSS ~80-85, IF ~0.88-0.90).
@@ -705,6 +708,44 @@ CLAUDE_TOOLS = [
     }
 ]
 
+def _date_tag(created_at):
+    """
+    '[Tue, Dec 1, 2026]' from an ISO timestamp, or '' if unparseable.
+    Prepended to every historical chat message so the model has an explicit
+    temporal anchor per turn -- this conversation can span many real days,
+    and an old message like "today, Tuesday Dec 1" must never be mistaken
+    for the actual current date once real time has moved on.
+    """
+    if not created_at:
+        return ''
+    try:
+        dt = datetime.fromisoformat(created_at)
+        return f"[{dt.strftime('%a, %b %-d, %Y')}] "
+    except Exception:
+        return ''
+
+
+def _build_clean_history(history_messages, assistant_role):
+    """Alternating user/assistant turns, each prefixed with its send date."""
+    clean = []
+    last_role = None
+    for h in (history_messages or []):
+        role = 'user' if h.get('role') == 'user' else assistant_role
+        content = (h.get('content') or '').strip()
+        if not content:
+            continue
+        tagged = _date_tag(h.get('created_at')) + content
+        if role == last_role:
+            if role == 'user':
+                clean[-1]['content'] = tagged
+            continue
+        clean.append({'role': role, 'content': tagged})
+        last_role = role
+    if clean and clean[-1]['role'] == 'user':
+        clean.pop()
+    return clean[-6:]
+
+
 def query_gemini(api_key, user_message, context, history_messages=None, model=None):
     """
     Calls Gemini API with automatic model failover cascade to ensure zero-downtime
@@ -755,26 +796,9 @@ def query_gemini(api_key, user_message, context, history_messages=None, model=No
         "parts": [{"text": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your active phases, recent completed Strava rides, upcoming plan, and all persistent rules. How can I help you optimize your training today?"}]
     })
     
-    # Clean history so turns alternate strictly: user -> model
-    clean_history = []
-    if history_messages:
-        last_role = None
-        for h in history_messages:
-            role = "user" if h.get('role') == 'user' else "model"
-            content = (h.get('content') or '').strip()
-            if not content:
-                continue
-            if role == last_role:
-                if role == 'user':
-                    clean_history[-1]['content'] = content
-                continue
-            clean_history.append({'role': role, 'content': content})
-            last_role = role
-
-        if clean_history and clean_history[-1]['role'] == 'user':
-            clean_history.pop()
-
-    for h in clean_history[-6:]:
+    # Clean history so turns alternate strictly: user -> model, each turn
+    # tagged with the date it was actually sent (see _build_clean_history).
+    for h in _build_clean_history(history_messages, 'model'):
         contents.append({
             "role": h['role'],
             "parts": [{"text": h['content']}]
@@ -925,26 +949,9 @@ def query_claude(api_key, user_message, context, history_messages=None, model=No
         "content": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your active phases, recent completed Strava rides, upcoming plan, and all persistent rules. How can I help you optimize your training today?"
     })
 
-    # Clean history so turns alternate strictly: user -> assistant
-    clean_history = []
-    if history_messages:
-        last_role = None
-        for h in history_messages:
-            role = "user" if h.get('role') == 'user' else "assistant"
-            content = (h.get('content') or '').strip()
-            if not content:
-                continue
-            if role == last_role:
-                if role == 'user':
-                    clean_history[-1]['content'] = content
-                continue
-            clean_history.append({'role': role, 'content': content})
-            last_role = role
-
-        if clean_history and clean_history[-1]['role'] == 'user':
-            clean_history.pop()
-
-    for h in clean_history[-6:]:
+    # Clean history so turns alternate strictly: user -> assistant, each turn
+    # tagged with the date it was actually sent (see _build_clean_history).
+    for h in _build_clean_history(history_messages, 'assistant'):
         messages.append({'role': h['role'], 'content': h['content']})
 
     messages.append({"role": "user", "content": user_message})
