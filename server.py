@@ -16,6 +16,7 @@ from datetime import date as dt_date, datetime, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
+from auto_sync import ensure_today_synced
 from robopacer import robopacer_suggestion
 from workout_profile import parse_workout_segments
 
@@ -439,8 +440,12 @@ class Handler(BaseHTTPRequestHandler):
         elif p in ('/dashboard', '/dashboard.html', '/training-load-dashboard.html'):
             self.send_html(HTML_DASHBOARD)
         elif p == '/api/data':
+            if ensure_today_synced():
+                write_snapshot()
             self.send_json(load_all())
         elif p == '/api/coach/context':
+            if ensure_today_synced():
+                write_snapshot()
             ctx = coach_engine.assemble_coach_context()
             ctx['has_gemini_key'] = bool(coach_engine.get_gemini_api_key())
             ctx['has_claude_key'] = bool(coach_engine.get_claude_api_key())

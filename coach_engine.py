@@ -16,6 +16,8 @@ import urllib.error
 from collections import defaultdict
 from datetime import date as dt_date, datetime, timedelta
 
+from auto_sync import ensure_today_synced
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, 'training.db')
 
@@ -170,6 +172,7 @@ def get_gemini_api_key():
 def assemble_coach_context():
     """Builds a rich, zero-ambiguity context payload for the Coach Agent."""
     init_coach_db()
+    ensure_today_synced()
     today = dt_date.today()
     today_iso = today.isoformat()
     today_dayname = today.strftime('%A')

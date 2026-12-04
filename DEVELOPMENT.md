@@ -24,6 +24,7 @@ There is deliberately no `completed_workouts` table. An earlier version had one,
 - `POST /api/import` replaces `workouts` + `settings` only. It never touches `strava_activities`, so re-importing a plan can't corrupt ride history.
 - A JSON export (`training-plan-import.json`) only ever contains `{planned, settings}` for the same reason.
 - `training_snapshot.json` is written after every sync (manual or scheduled) as a lightweight, read-only summary of the last 90 days: settings, phases, races, and per-activity detail including HR-zone breakdowns. It exists so that a downstream consumer (e.g. an AI assistant reading the repo) can get current state without needing direct DB access or query logic of its own.
+- `auto_sync.ensure_today_synced()` is called at the top of both `load_all()` and `coach_engine.assemble_coach_context()`, so neither the app UI nor the AI coach ever reasons about "today" using data that's stale just because the Sync Strava button wasn't clicked. It checks whether `strava_activities` has a row for today; if not, it triggers a forward sync before the caller proceeds. A 5-minute in-memory cooldown prevents repeated requests from hammering Strava's rate limit when today's ride genuinely hasn't happened yet. The manual "Sync Strava" button still calls `strava_sync()` directly for its richer success/error reporting; `ensure_today_synced()` is a silent, best-effort variant for the automatic case.
 
 ## TSS calculation
 
