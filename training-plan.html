@@ -174,6 +174,8 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
 .type-pill.completed { background: #dbeafe; color: #1d4ed8; }
 .type-pill.planned   { background: #f1f5f9; color: #475569; }
 .type-pill.rest      { background: #f0fdf4; color: #15803d; }
+.type-pill.missed    { background: #fef3c7; color: #b45309; }
+.td-planned-note { color: #b45309; font-size: 10px; margin-top: 2px; }
 .td-tss { font-weight: 700; text-align: right; }
 .td-tss.completed { color: var(--ctl-color); }
 .td-tss.planned   { color: var(--muted); }
@@ -1660,6 +1662,15 @@ function fmtDuration(m) {
   return h > 0 ? `${h}h${min > 0 ? ` ${min}m` : ''}` : `${min}m`;
 }
 
+// A completed activity's title usually embeds the planned workout's name verbatim
+// (Zwift/Garmin pushes format titles as "Weekday, Mon D: <planned name>"), so a
+// substring match either direction is a reliable "did they follow the plan?" check.
+function plannedWasFollowed(completedName, plannedName) {
+  if (!completedName || !plannedName) return false;
+  const a = completedName.toLowerCase(), b = plannedName.toLowerCase();
+  return a.includes(b) || b.includes(a);
+}
+
 function tsbStyle(v) {
   if (v == null) return '';
   return v > 5 ? 'color:#38bdf8' : v > -5 ? 'color:#94a3b8' : v > -30 ? 'color:#22c55e' : 'color:#ef4444';
@@ -1717,6 +1728,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
       // ── Past tab: completed workouts from Strava — read-only ──
       const c = state.completed[d];
       const acts = state.completedList?.[d];  // array only when > 1 activity on this day
+      const w = state.planned[d];             // what was originally scheduled for this day
       const dCtl = deltaText(pDay?.ctl, prevDay?.ctl);
       const dCtlStyle = deltaStyle(pDay?.ctl, prevDay?.ctl);
       const dTsb = deltaText(tsbVal, prevDay?.tsb ?? null);
@@ -1724,6 +1736,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
 
       if (acts && acts.length > 1) {
         // ── Multiple activities: one row per activity ──
+        const anyMatchedPlan = w?.name && acts.some(act => plannedWasFollowed(act.name, w.name));
         acts.forEach((act, i) => {
           const tr = tbody.insertRow();
           tr.className = `day-row${isToday?' is-today':''}`;
@@ -1732,12 +1745,14 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
             tr.onclick = () => window.open(`https://www.strava.com/activities/${act.strava_id}`, '_blank');
           }
           const isFirst = i === 0;
+          const plannedLine = (isFirst && w?.name && !anyMatchedPlan)
+            ? `<div class="td-planned-note">📋 Planned: ${escapeHtml(w.name)}${w.tss ? ` (${Math.round(w.tss)} TSS)` : ''}</div>` : '';
           tr.innerHTML = `
             <td class="td-day">${isFirst
               ? `<span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span>`
               : `<span style="color:var(--muted);font-size:10px;padding-left:12px;">↳</span>`}</td>
             <td><span class="type-pill completed">done</span></td>
-            <td class="td-name">${act.name || '—'}${act.strava_id ? ' <span style="color:var(--muted);font-size:10px;">↗</span>' : ''}</td>
+            <td class="td-name">${act.name || '—'}${act.strava_id ? ' <span style="color:var(--muted);font-size:10px;">↗</span>' : ''}${plannedLine}</td>
             <td class="td-tss completed">${Math.round(act.tss) || '<span style="color:var(--muted)">0</span>'}</td>
             <td class="td-dur">${fmtDuration(act.duration_minutes)}</td>
             <td class="td-ctl" style="${isFirst ? dCtlStyle : ''}">${isFirst ? dCtl : ''}</td>
@@ -1753,10 +1768,13 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
             tr.style.cursor = 'pointer';
             tr.onclick = () => window.open(`https://www.strava.com/activities/${c.strava_id}`, '_blank');
           }
+          const followedPlan = w?.name && plannedWasFollowed(c.name, w.name);
+          const plannedLine = (w?.name && !followedPlan)
+            ? `<div class="td-planned-note">📋 Planned: ${escapeHtml(w.name)}${w.tss ? ` (${Math.round(w.tss)} TSS)` : ''}</div>` : '';
           tr.innerHTML = `
             <td class="td-day"><span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span></td>
             <td><span class="type-pill completed">done</span></td>
-            <td class="td-name">${c.name || '—'}${c.strava_id ? ' <span style="color:var(--muted);font-size:10px;">↗</span>' : ''}</td>
+            <td class="td-name">${c.name || '—'}${c.strava_id ? ' <span style="color:var(--muted);font-size:10px;">↗</span>' : ''}${plannedLine}</td>
             <td class="td-tss completed" title="${c.tss_override != null ? `Strava computed: ${c.tss_computed} · click to edit` : 'Click to override TSS'}"
                 style="cursor:pointer;" onclick="event.stopPropagation(); editTssOverride('${d}', ${c.tss_computed}, ${c.tss_override ?? 'null'})"
               >${c.tss_override != null ? `<span style="text-decoration:underline dotted;">${Math.round(c.tss_override)}</span>` : (Math.round(c.tss) || '<span style="color:var(--muted)">0 ✎</span>')}</td>
@@ -1765,7 +1783,18 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
             <td class="td-tsb" style="${dTsbStyle}">${dTsb}</td>
             <td class="td-notes" style="color:var(--muted);font-size:11px;">${c.sport_type||''}</td>`;
         } else {
-          tr.innerHTML = `
+          const hasEffort = (w?.tss && w.tss > 0) || (w?.duration_minutes && w.duration_minutes > 0);
+          const isNotRest = w?.name && !w.name.toLowerCase().includes('rest');
+          const wasMissed = hasEffort && isNotRest;
+          tr.innerHTML = wasMissed ? `
+            <td class="td-day"><span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span></td>
+            <td><span class="type-pill missed" title="Scheduled but no completed activity found for this day">missed</span></td>
+            <td class="td-name">${escapeHtml(w.name)}</td>
+            <td class="td-tss planned">${w.tss || '—'}</td>
+            <td class="td-dur">${fmtDuration(w.duration_minutes)}</td>
+            <td class="td-ctl" style="${dCtlStyle}">${dCtl}</td>
+            <td class="td-tsb" style="${dTsbStyle}">${dTsb}</td>
+            <td class="td-notes" style="color:var(--muted);font-size:11px;" title="${escapeHtml(w.notes||'')}">${(w.notes||'').slice(0,60)}${(w.notes||'').length>60?'…':''}</td>` : `
             <td class="td-day"><span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span></td>
             <td><span class="type-pill rest">rest</span></td>
             <td class="td-name" style="color:var(--muted)">—</td>
