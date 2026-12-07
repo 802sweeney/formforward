@@ -17,6 +17,7 @@ from collections import defaultdict
 from datetime import date as dt_date, datetime, timedelta
 
 from auto_sync import ensure_today_synced
+from workout_compliance import score_workout
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, 'training.db')
@@ -332,8 +333,12 @@ def assemble_coach_context():
 
         act_details = []
         act_text_parts = []
+        day_best_id, day_best_tss = None, -1.0
         for a in day_acts:
             act_tss = round(calc_activity_tss(a, ftp, lthr), 1)
+            if act_tss > day_best_tss:
+                day_best_tss = act_tss
+                day_best_id = a['id']
             if act_tss > hardest_ride_tss:
                 hardest_ride_tss = act_tss
                 hardest_ride = f"\"{a['name']}\" on {d_short} ({act_tss} TSS, {round((a['moving_time'] or 0)/60)} min)"
@@ -364,6 +369,22 @@ def assemble_coach_context():
             if avg_hr: metrics.append(f"HR {avg_hr}")
             act_text_parts.append(f"\"{a['name']}\" ({' | '.join(metrics)})")
 
+        compliance = None
+        if planned and day_best_id:
+            lap_rows = c.execute(
+                'SELECT lap_index, moving_time, avg_watts, device_watts '
+                'FROM activity_laps WHERE activity_id=? AND device_watts=1 ORDER BY lap_index',
+                (day_best_id,)
+            ).fetchall()
+            if lap_rows:
+                try:
+                    compliance = score_workout(
+                        planned.get('notes'), planned.get('duration_minutes'), ftp,
+                        [dict(r) for r in lap_rows]
+                    )
+                except Exception:
+                    compliance = None
+
         is_rest = (len(day_acts) == 0 and day_tss <= 5)
         day_record = {
             'date': d_iso,
@@ -377,6 +398,7 @@ def assemble_coach_context():
             'is_manual_override': is_override,
             'planned_workout': planned.get('name') if planned else None,
             'planned_tss': planned.get('tss', 0) if planned else 0,
+            'prescribed_workout_compliance': compliance,
             'athlete_feedback': athlete_feedback.get(d_iso),
             'activities': act_details
         }
@@ -387,10 +409,18 @@ def assemble_coach_context():
             prefix += " [TODAY]"
         fb = athlete_feedback.get(d_iso)
         fb_suffix = f" [athlete rated {fb['rating']}/5" + (f": \"{fb['notes']}\"]" if fb.get('notes') else "]") if fb else ""
+        comp_suffix = ""
+        if compliance:
+            comp_suffix = f" [executed prescribed workout at {compliance['score_pct']}% of target intensity"
+            if compliance.get('completion_pct') is not None and compliance['completion_pct'] < 90:
+                comp_suffix += f", only {compliance['completion_pct']}% of planned work completed"
+            comp_suffix += "]"
+        elif planned and planned.get('name') and not is_rest:
+            comp_suffix = " [did not match the prescribed workout's structure -- likely rode something else]"
         if is_rest:
             summary_lines.append(f"{prefix} — Rest / Off (0 TSS){fb_suffix}")
         else:
-            summary_lines.append(f"{prefix} ({round(day_min, 1)} min) — {'; '.join(act_text_parts)}{fb_suffix}")
+            summary_lines.append(f"{prefix} ({round(day_min, 1)} min) — {'; '.join(act_text_parts)}{fb_suffix}{comp_suffix}")
 
     last_14_days_summary = {
         'last_7_days_total_tss': round(past_7d_tss, 1),

@@ -176,6 +176,10 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
 .type-pill.rest      { background: #f0fdf4; color: #15803d; }
 .type-pill.missed    { background: #fef3c7; color: #b45309; }
 .td-planned-note { color: #b45309; font-size: 10px; margin-top: 2px; }
+.td-compliance { font-size: 10px; margin-top: 2px; font-weight: 600; cursor: help; }
+.td-compliance.ontarget { color: #15803d; }
+.td-compliance.over { color: #c2410c; }
+.td-compliance.under { color: #2563eb; }
 .td-tss { font-weight: 700; text-align: right; }
 .td-tss.completed { color: var(--ctl-color); }
 .td-tss.planned   { color: var(--muted); }
@@ -1661,13 +1665,24 @@ function fmtDuration(m) {
   return h > 0 ? `${h}h${min > 0 ? ` ${min}m` : ''}` : `${min}m`;
 }
 
-// A completed activity's title usually embeds the planned workout's name verbatim
-// (Zwift/Garmin pushes format titles as "Weekday, Mon D: <planned name>"), so a
-// substring match either direction is a reliable "did they follow the plan?" check.
-function plannedWasFollowed(completedName, plannedName) {
-  if (!completedName || !plannedName) return false;
-  const a = completedName.toLowerCase(), b = plannedName.toLowerCase();
-  return a.includes(b) || b.includes(a);
+// Compares actual lap-by-lap power against the prescribed workout's segments
+// (see workout_compliance.py) rather than matching on activity names, which
+// are unreliable. Returns a score badge if the ride's laps correspond to the
+// plan, or a muted "Planned: X" note if they don't (so a group ride or a
+// bailed-on session is still visible, but without pretending we scored it).
+function renderComplianceLine(w, compliance) {
+  if (compliance) {
+    const pct = compliance.score_pct;
+    const cls = pct > 105 ? 'over' : pct < 95 ? 'under' : 'ontarget';
+    const completionNote = (compliance.completion_pct != null && compliance.completion_pct < 90)
+      ? ` · ${compliance.completion_pct}% of planned work done` : '';
+    const title = `Matched ${compliance.matched_segments}/${compliance.planned_work_segments} prescribed segments — ${compliance.actual_avg_watts}W avg vs ${compliance.target_avg_watts}W target`;
+    return `<div class="td-compliance ${cls}" title="${escapeHtml(title)}">🎯 ${pct}% of prescribed intensity${completionNote}</div>`;
+  }
+  if (w?.name) {
+    return `<div class="td-planned-note">📋 Planned: ${escapeHtml(w.name)}${w.tss ? ` (${Math.round(w.tss)} TSS)` : ''}</div>`;
+  }
+  return '';
 }
 
 function tsbStyle(v) {
@@ -1735,7 +1750,6 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
 
       if (acts && acts.length > 1) {
         // ── Multiple activities: one row per activity ──
-        const anyMatchedPlan = w?.name && acts.some(act => plannedWasFollowed(act.name, w.name));
         acts.forEach((act, i) => {
           const tr = tbody.insertRow();
           tr.className = `day-row${isToday?' is-today':''}`;
@@ -1744,8 +1758,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
             tr.onclick = () => window.open(`https://www.strava.com/activities/${act.strava_id}`, '_blank');
           }
           const isFirst = i === 0;
-          const plannedLine = (isFirst && w?.name && !anyMatchedPlan)
-            ? `<div class="td-planned-note">📋 Planned: ${escapeHtml(w.name)}${w.tss ? ` (${Math.round(w.tss)} TSS)` : ''}</div>` : '';
+          const plannedLine = isFirst ? renderComplianceLine(w, c?.compliance) : '';
           tr.innerHTML = `
             <td class="td-day">${isFirst
               ? `<span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span>`
@@ -1767,9 +1780,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
             tr.style.cursor = 'pointer';
             tr.onclick = () => window.open(`https://www.strava.com/activities/${c.strava_id}`, '_blank');
           }
-          const followedPlan = w?.name && plannedWasFollowed(c.name, w.name);
-          const plannedLine = (w?.name && !followedPlan)
-            ? `<div class="td-planned-note">📋 Planned: ${escapeHtml(w.name)}${w.tss ? ` (${Math.round(w.tss)} TSS)` : ''}</div>` : '';
+          const plannedLine = renderComplianceLine(w, c.compliance);
           tr.innerHTML = `
             <td class="td-day"><span class="td-dayname">${dayName}</span><span class="td-datestr">${dateStr}</span></td>
             <td><span class="type-pill completed">done</span></td>

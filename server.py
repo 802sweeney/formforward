@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 from auto_sync import ensure_today_synced
 from robopacer import robopacer_suggestion
+from workout_compliance import score_workout
 from workout_profile import parse_workout_segments
 
 PORT = 5678
@@ -212,6 +213,24 @@ def load_all():
 
                 display_name = (names[0] if len(acts) == 1
                                 else f"{len(acts)} activities ({', '.join(sports)})")
+
+                compliance = None
+                plan = planned.get(date)
+                if plan and best_id and 'activity_laps' in tables:
+                    lap_rows = c.execute(
+                        'SELECT lap_index, moving_time, avg_watts, device_watts '
+                        'FROM activity_laps WHERE activity_id=? AND device_watts=1 ORDER BY lap_index',
+                        (best_id,)
+                    ).fetchall()
+                    if lap_rows:
+                        try:
+                            compliance = score_workout(
+                                plan['notes'], plan['duration_minutes'], ftp,
+                                [dict(r) for r in lap_rows]
+                            )
+                        except Exception:
+                            compliance = None
+
                 completed[date] = {
                     'tss':              overrides[date] if date in overrides else round(total_tss, 1),
                     'tss_override':     overrides.get(date),
@@ -220,6 +239,7 @@ def load_all():
                     'name':             display_name,
                     'sport_type':       sports[0] if sports else '',
                     'strava_id':        best_id,
+                    'compliance':       compliance,
                 }
         phases = []
         if 'phases' in tables:
