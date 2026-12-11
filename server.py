@@ -20,15 +20,23 @@ from auto_sync import ensure_today_synced
 from robopacer import robopacer_suggestion
 from workout_compliance import score_workout
 from workout_profile import parse_workout_segments
+from zwift_workout import zwift_pushed_file
 
 PORT = 5678
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB   = os.path.join(BASE, 'training.db')
 HTML = os.path.join(BASE, 'training-plan.html')
 HTML_DASHBOARD = os.path.join(BASE, 'training-load-dashboard.html')
+HTML_TODAY = os.path.join(BASE, 'today.html')
+STATIC = os.path.join(BASE, 'static')
+STATIC_TYPES = {'.png': 'image/png', '.webmanifest': 'application/manifest+json', '.js': 'text/javascript'}
 
 
 # ── Database ──────────────────────────────────────────────────────────────────
+
+FEEDBACK_LEGS        = ('fresh', 'normal', 'heavy')
+FEEDBACK_LIMITERS    = ('legs', 'breathing', 'energy', 'motivation')
+FEEDBACK_MEAL_TIMING = ('fasted', '<1h', '1-2h', '2-3h', '3h+')
 
 def db_conn():
     conn = sqlite3.connect(DB)
@@ -57,17 +65,27 @@ def init_db():
             date TEXT PRIMARY KEY,
             tss  REAL NOT NULL
         )''')
-        # Post-workout feedback: how the session actually felt
-        c.execute('''CREATE TABLE IF NOT EXISTS workout_feedback (
-            date       TEXT PRIMARY KEY,
-            rating     INTEGER NOT NULL,
-            notes      TEXT    DEFAULT "",
-            bottle     TEXT    DEFAULT "water",
-            created_at TEXT    NOT NULL
-        )''')
+        # Post-workout feedback: perceived effort plus what went into the ride.
+        # How well it was *executed* comes from lap data (workout_compliance),
+        # so effort is purely how hard it felt -- the two together separate
+        # "nailed it, felt easy" from "nailed it, barely".
         fb_cols = {r['name'] for r in c.execute('PRAGMA table_info(workout_feedback)')}
-        if 'bottle' not in fb_cols:
-            c.execute('ALTER TABLE workout_feedback ADD COLUMN bottle TEXT DEFAULT "water"')
+        if 'rating' in fb_cols:
+            # The old 1-5 'rating' meant "how well it went", which doesn't mean
+            # the same thing as effort, so it was reset rather than migrated.
+            c.execute('DROP TABLE workout_feedback')
+            c.execute('DELETE FROM settings WHERE key=?', ('feedback_start_date',))
+        c.execute('''CREATE TABLE IF NOT EXISTS workout_feedback (
+            date        TEXT PRIMARY KEY,
+            effort      INTEGER NOT NULL,   -- 1 easy .. 5 struggled (FEEDBACK_EFFORT)
+            legs        TEXT,               -- at the start: fresh / normal / heavy
+            limiters    TEXT DEFAULT "[]",  -- JSON list from FEEDBACK_LIMITERS
+            bottle      TEXT DEFAULT "water",
+            meal        TEXT DEFAULT "",    -- what the last meal before the ride was
+            meal_timing TEXT,               -- how long before it (FEEDBACK_MEAL_TIMING)
+            notes       TEXT DEFAULT "",
+            created_at  TEXT NOT NULL
+        )''')
         # Only prompt for feedback on workouts completed from first-run onward —
         # never retroactively nag about pre-existing history.
         row = c.execute("SELECT value FROM settings WHERE key='feedback_start_date'").fetchone()
@@ -246,12 +264,128 @@ def load_all():
             phase_rows = c.execute('SELECT start_date, end_date, name FROM phases ORDER BY start_date').fetchall()
             phases = [{'start': r['start_date'], 'end': r['end_date'], 'name': r['name']} for r in phase_rows]
 
-        feedback = {}
-        if 'workout_feedback' in tables:
-            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']}
-                        for r in c.execute('SELECT date, rating, notes, bottle FROM workout_feedback')}
+        feedback = load_feedback(c) if 'workout_feedback' in tables else {}
 
-    return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list, 'phases': phases, 'feedback': feedback}
+    return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list,
+            'phases': phases, 'feedback': feedback, 'recentMeals': recent_meals(feedback)}
+
+
+def load_today():
+    """
+    Yesterday / today / tomorrow for the phone-sized /today page, plus enough
+    sync metadata to judge whether today's plan was built on current data:
+    when Strava was last checked, and the newest activity it returned.
+    """
+    data  = load_all()
+    today = dt_date.today()
+
+    days = []
+    for label, offset in (('yesterday', -1), ('today', 0), ('tomorrow', 1)):
+        d = (today + timedelta(days=offset)).isoformat()
+        phase = next((ph['name'] for ph in data['phases']
+                      if ph['start'] <= d <= ph['end']), None)
+        days.append({
+            'label':     label,
+            'date':      d,
+            'phase':     phase,
+            'planned':   data['planned'].get(d),
+            'completed': data['completed'].get(d),
+            'feedback':  data['feedback'].get(d),
+        })
+
+    last_sync = None
+    latest    = None
+    with db_conn() as c:
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'strava_sync' in tables:
+            row = c.execute("SELECT value FROM strava_sync WHERE key='last_forward_sync'").fetchone()
+            last_sync = row['value'] if row else None
+        if 'strava_activities' in tables:
+            row = c.execute('SELECT start_date_local_date, name FROM strava_activities '
+                            'ORDER BY start_date_local DESC LIMIT 1').fetchone()
+            if row:
+                latest = {'date': row['start_date_local_date'], 'name': row['name']}
+
+    # Read from Zwift's folder rather than remembered per-browser, so the phone
+    # sees a push made from the laptop and vice versa.
+    zwift_sent = None
+    plan = days[1]['planned']
+    if plan and plan.get('name'):
+        path = zwift_pushed_file(days[1]['date'], plan['name'])
+        if path:
+            zwift_sent = datetime.fromtimestamp(os.path.getmtime(path)).isoformat(timespec='seconds')
+
+    # Last answers to pre-fill, since most days' bottle and meal timing repeat
+    last_fb = data['feedback'][max(data['feedback'])] if data['feedback'] else {}
+    pending = [{
+        'date':      d,
+        'completed': data['completed'][d],
+        'planned':   (data['planned'].get(d) or {}).get('name'),
+    } for d in pending_feedback(data)]
+
+    return {
+        'generated_at':    datetime.now().isoformat(timespec='seconds'),
+        'zwift_sent':      zwift_sent,
+        'pending_feedback': pending,
+        'feedback_defaults': {'bottle': last_fb.get('bottle', 'water'), 'meal_timing': last_fb.get('meal_timing')},
+        'recent_meals':    data['recentMeals'],
+        'today':           today.isoformat(),
+        'ftp':             data['settings'].get('ftp'),
+        'days':            days,
+        'last_sync':       last_sync,
+        'latest_activity': latest,
+    }
+
+
+def load_feedback(c):
+    """All post-workout feedback, keyed by date."""
+    out = {}
+    for r in c.execute('SELECT date, effort, legs, limiters, bottle, meal, meal_timing, notes '
+                       'FROM workout_feedback'):
+        fb = dict(r)
+        fb['limiters'] = json.loads(fb['limiters'] or '[]')
+        out[fb.pop('date')] = fb
+    return out
+
+
+def save_feedback(body):
+    """Validate and store one day's feedback; returns an error string or None."""
+    date = body.get('date')
+    try:
+        effort = int(body.get('effort'))
+    except (TypeError, ValueError):
+        effort = None
+    if not date or effort not in range(1, 6):
+        return 'date and an effort of 1-5 are required'
+    legs = body.get('legs') if body.get('legs') in FEEDBACK_LEGS else None
+    limiters = [l for l in body.get('limiters') or [] if l in FEEDBACK_LIMITERS]
+    bottle = body.get('bottle') if body.get('bottle') in ('water', 'mix') else 'water'
+    timing = body.get('meal_timing') if body.get('meal_timing') in FEEDBACK_MEAL_TIMING else None
+    with db_conn() as c:
+        c.execute('INSERT OR REPLACE INTO workout_feedback '
+                  '(date, effort, legs, limiters, bottle, meal, meal_timing, notes, created_at) '
+                  'VALUES (?,?,?,?,?,?,?,?,?)',
+                  (date, effort, legs, json.dumps(limiters), bottle,
+                   (body.get('meal') or '').strip(), timing, (body.get('notes') or '').strip(),
+                   datetime.now().isoformat()))
+        c.commit()
+    return None
+
+
+def pending_feedback(data):
+    """Dates with a completed ride but no feedback yet, oldest first."""
+    start = data['settings'].get('feedback_start_date') or ''
+    return sorted(d for d in data['completed'] if d >= start and d not in data['feedback'])
+
+
+def recent_meals(feedback, limit=8):
+    """Distinct recent meal descriptions, newest first, for quick re-entry."""
+    meals = []
+    for d in sorted(feedback, reverse=True):
+        m = feedback[d].get('meal')
+        if m and m not in meals:
+            meals.append(m)
+    return meals[:limit]
 
 
 def upsert_workout(date, w):
@@ -365,8 +499,7 @@ def write_snapshot():
             ).fetchall()
             workout_menu = [dict(r) for r in menu_rows]
 
-            feedback_rows = c.execute('SELECT date, rating, notes, bottle FROM workout_feedback').fetchall()
-            feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']} for r in feedback_rows}
+            feedback = load_feedback(c)
 
         snapshot = {
             'generated_at': datetime.now().isoformat(),
@@ -446,6 +579,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_static(self, name):
+        path = os.path.join(STATIC, os.path.basename(name))
+        ctype = STATIC_TYPES.get(os.path.splitext(path)[1])
+        if not ctype or not os.path.isfile(path):
+            return self.send_json({'error': 'not found'}, 404)
+        with open(path, 'rb') as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header('Content-Type',   ctype)
+        self.send_header('Content-Length', len(body))
+        self.end_headers()
+        self.wfile.write(body)
+
     def read_json(self):
         n = int(self.headers.get('Content-Length', 0))
         return json.loads(self.rfile.read(n)) if n else {}
@@ -459,6 +605,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_html(HTML)
         elif p in ('/dashboard', '/dashboard.html', '/training-load-dashboard.html'):
             self.send_html(HTML_DASHBOARD)
+        elif p in ('/today', '/today.html'):
+            self.send_html(HTML_TODAY)
+        elif p == '/sw.js':
+            # Served from the root so its scope covers /today
+            self.send_static('sw.js')
+        elif p.startswith('/static/'):
+            self.send_static(p[len('/static/'):])
+        elif p == '/api/today':
+            if ensure_today_synced():
+                write_snapshot()
+            self.send_json(load_today())
         elif p == '/api/data':
             if ensure_today_synced():
                 write_snapshot()
@@ -524,17 +681,9 @@ class Handler(BaseHTTPRequestHandler):
                 c.commit()
             self.send_json({'ok': True})
         elif p == '/api/feedback':
-            date = body.get('date')
-            rating = body.get('rating')
-            if not date or rating is None:
-                return self.send_json({'error': 'date and rating are required'}, 400)
-            bottle = body.get('bottle', 'water')
-            if bottle not in ('water', 'mix'):
-                bottle = 'water'
-            with db_conn() as c:
-                c.execute('INSERT OR REPLACE INTO workout_feedback (date, rating, notes, bottle, created_at) VALUES (?,?,?,?,?)',
-                          (date, int(rating), body.get('notes', ''), bottle, datetime.now().isoformat()))
-                c.commit()
+            err = save_feedback(body)
+            if err:
+                return self.send_json({'error': err}, 400)
             write_snapshot()
             self.send_json({'ok': True})
         elif p == '/api/coach/chat':

@@ -297,13 +297,19 @@ table.plan tbody td { padding: 6px 12px; vertical-align: middle; }
   transition: opacity 0.1s ease;
 }
 .profile-seg:hover { opacity: 0.75; }
-.fb-stars { display: flex; gap: 6px; font-size: 32px; line-height: 1; }
-.fb-star { cursor: pointer; color: var(--border); transition: color 0.1s ease, transform 0.1s ease; user-select: none; }
-.fb-star:hover { transform: scale(1.1); }
-.fb-star.filled { color: #eab308; }
-.fb-bottle { display: flex; gap: 16px; }
-.fb-bottle-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; font-weight: 400; }
-.fb-bottle-opt input { cursor: pointer; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-efforts { display: flex; flex-direction: column; gap: 4px; }
+.fb-chip { position: relative; font-weight: 400; margin: 0; text-transform: none; letter-spacing: 0; color: var(--text); }
+.fb-chip input { position: absolute; opacity: 0; pointer-events: none; width: auto; }
+.fb-chip span { display: block; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; cursor: pointer; background: var(--surface); }
+.fb-efforts .fb-chip span { border-radius: 6px; display: flex; gap: 8px; }
+.fb-efforts .fb-chip b { min-width: 6.5em; }
+.fb-efforts .fb-chip small { color: var(--muted); }
+.fb-chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fb-chip input:checked + span small { color: rgba(255,255,255,0.85); }
+.fb-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fb-score { font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+#fbSaveBtn:disabled { opacity: 0.45; cursor: default; }
 #toast-container {
   position: fixed;
   bottom: 24px;
@@ -776,30 +782,28 @@ input[type=file] { display: none; }
 <!-- Workout Feedback Modal -->
 <div class="overlay hidden" id="fbModal">
   <div class="modal" style="width: 420px;">
-    <h2>How did it go?</h2>
-    <p id="fbSubtitle" style="font-size:12px;color:var(--muted);margin-bottom:14px;"></p>
-    <div class="fg">
-      <label>Rating</label>
-      <div id="fbStars" class="fb-stars"></div>
-    </div>
-    <div class="fg" style="margin-top:10px;">
-      <label>Bottle</label>
-      <div class="fb-bottle">
-        <label class="fb-bottle-opt"><input type="radio" name="fbBottle" value="water" checked> 💧 Water</label>
-        <label class="fb-bottle-opt"><input type="radio" name="fbBottle" value="mix"> 🧪 Mix</label>
+    <h2>How hard was it?</h2>
+    <p id="fbSubtitle" style="font-size:12px;color:var(--muted);margin-bottom:6px;"></p>
+    <div id="fbScore" class="fb-score"></div>
+    <form id="fbForm" onsubmit="event.preventDefault(); saveFeedback()" onchange="updateFbSaveState()">
+      <div class="fg"><label>Effort</label><div id="fbEffort" class="fb-efforts"></div></div>
+      <div class="fg"><label>Legs at the start</label><div id="fbLegs" class="fb-chips"></div></div>
+      <div class="fg"><label>Bottle</label><div id="fbBottle" class="fb-chips"></div></div>
+      <div class="fg">
+        <label>Last meal</label>
+        <input type="text" name="meal" list="fbMeals" placeholder="What did you eat?" autocomplete="off" style="margin-bottom:6px;">
+        <datalist id="fbMeals"></datalist>
+        <div id="fbMealTiming" class="fb-chips"></div>
       </div>
-    </div>
-    <div class="fg" style="margin-top:10px;">
-      <label>Notes</label>
-      <textarea id="fbNotes" placeholder="How did it feel? Legs, motivation, anything worth remembering…"></textarea>
-    </div>
-    <div class="modal-foot">
-      <div></div>
-      <div class="right">
-        <button onclick="closeFeedbackModal()">Skip for now</button>
-        <button class="btn-primary" onclick="saveFeedback()">Save Feedback</button>
+      <div class="fg"><label>Notes</label><textarea name="notes" placeholder="Anything worth remembering…"></textarea></div>
+      <div class="modal-foot">
+        <div></div>
+        <div class="right">
+          <button type="button" onclick="closeFeedbackModal()">Skip for now</button>
+          <button type="submit" class="btn-primary" id="fbSaveBtn" disabled>Save Feedback</button>
+        </div>
       </div>
-    </div>
+    </form>
   </div>
 </div>
 
@@ -811,7 +815,7 @@ let state = {
   planned: {},        // future targets: {date: {name,tss,duration_minutes,notes}}
   completed: {},      // immutable Strava history: {date: {tss,duration_minutes,name,sport_type}}
   completedList: {},  // multi-activity days: {date: [{strava_id,name,sport_type,tss,duration_minutes}]}
-  feedback: {}        // post-workout feedback: {date: {rating, notes}}
+  feedback: {}        // post-workout feedback: {date: {effort, legs, bottle, meal, meal_timing, notes}}
 };
 
 function showBanner(msg, color) {
@@ -2811,17 +2815,25 @@ function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); }
 
 // ─── Post-Workout Feedback ────────────────────────────────────────────────────
 let fbCurrentDate = null;
-let fbRating = 0;
 
-function renderFbStars() {
-  const el = document.getElementById('fbStars');
-  el.innerHTML = [1,2,3,4,5].map(n =>
-    `<span class="fb-star${n <= fbRating ? ' filled' : ''}" onclick="setFbRating(${n})">★</span>`
+// Perceived effort, not execution: the compliance score covers how well it
+// went, so this is purely how hard it felt. Same options as today.html's
+// sheet; keep in sync with coach_engine.EFFORT_LABELS.
+const FB_EFFORT = [
+  [1, 'Easy', 'recovery'],
+  [2, 'Moderate', 'steady, in control'],
+  [3, 'Hard', 'work, but controlled'],
+  [4, 'Very hard', 'had to dig deep'],
+  [5, 'Blew up', 'had to quit'],
+];
+const FB_LEGS = [['fresh', 'Fresh'], ['normal', 'Normal'], ['heavy', 'Heavy']];
+const FB_BOTTLES = [['water', '💧 Water'], ['mix', '🧪 Mix']];
+const FB_MEAL_TIMING = [['fasted', 'Fasted'], ['<1h', '<1h before'], ['1-2h', '1–2h'], ['2-3h', '2–3h'], ['3h+', '3h+']];
+
+function fbChips(name, options, type = 'radio') {
+  return options.map(([value, label]) =>
+    `<label class="fb-chip"><input type="${type}" name="${name}" value="${escapeHtml(String(value))}"><span>${escapeHtml(label)}</span></label>`
   ).join('');
-}
-function setFbRating(n) {
-  fbRating = (fbRating === n) ? n - 1 : n;  // clicking the current top star clears it
-  renderFbStars();
 }
 
 function findPendingFeedbackDate() {
@@ -2833,16 +2845,37 @@ function findPendingFeedbackDate() {
   return candidates.length ? candidates[candidates.length - 1] : null;
 }
 
+function updateFbSaveState() {
+  document.getElementById('fbSaveBtn').disabled = !document.querySelector('#fbForm input[name=effort]:checked');
+}
+
 function openFeedbackModal(date) {
   fbCurrentDate = date;
-  fbRating = 0;
-  renderFbStars();
-  document.getElementById('fbNotes').value = '';
-  document.querySelector('input[name="fbBottle"][value="water"]').checked = true;
+  const form = document.getElementById('fbForm');
+  document.getElementById('fbEffort').innerHTML = FB_EFFORT.map(([n, label, desc]) =>
+    `<label class="fb-chip"><input type="radio" name="effort" value="${n}"><span><b>${n} · ${label}</b><small>${desc}</small></span></label>`
+  ).join('');
+  document.getElementById('fbLegs').innerHTML = fbChips('legs', FB_LEGS);
+  document.getElementById('fbBottle').innerHTML = fbChips('bottle', FB_BOTTLES);
+  document.getElementById('fbMealTiming').innerHTML = fbChips('meal_timing', FB_MEAL_TIMING);
+  document.getElementById('fbMeals').innerHTML = (state.recentMeals || []).map(m => `<option value="${escapeHtml(m)}">`).join('');
+  form.reset();
+
+  // Bottle and meal timing usually repeat day to day, so start from the last answers
+  const lastDate = Object.keys(state.feedback).sort().pop();
+  const last = lastDate ? state.feedback[lastDate] : {};
+  form.querySelector(`input[name=bottle][value="${last.bottle || 'water'}"]`).checked = true;
+  if (last.meal_timing) {
+    const t = form.querySelector(`input[name=meal_timing][value="${CSS.escape(last.meal_timing)}"]`);
+    if (t) t.checked = true;
+  }
+  updateFbSaveState();
+
   const c = state.completed[date];
   const dt = parseDate(date);
   const dateStr = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   document.getElementById('fbSubtitle').textContent = `${dateStr} — ${c?.name || 'Workout'}`;
+  document.getElementById('fbScore').innerHTML = renderComplianceLine(state.planned[date], c?.compliance);
   document.getElementById('fbModal').classList.remove('hidden');
 }
 function closeFeedbackModal() {
@@ -2850,11 +2883,19 @@ function closeFeedbackModal() {
 }
 async function saveFeedback() {
   const date = fbCurrentDate;
-  const notes = document.getElementById('fbNotes').value.trim();
-  const bottle = document.querySelector('input[name="fbBottle"]:checked')?.value || 'water';
+  const f = new FormData(document.getElementById('fbForm'));
+  const fb = {
+    effort: Number(f.get('effort')),
+    legs: f.get('legs'),
+    bottle: f.get('bottle') || 'water',
+    meal: (f.get('meal') || '').trim(),
+    meal_timing: f.get('meal_timing'),
+    notes: (f.get('notes') || '').trim(),
+  };
   try {
-    await apiFetch('/feedback', { method: 'POST', body: JSON.stringify({ date, rating: fbRating, notes, bottle }) });
-    state.feedback[date] = { rating: fbRating, notes, bottle };
+    await apiFetch('/feedback', { method: 'POST', body: JSON.stringify({ date, ...fb }) });
+    state.feedback[date] = fb;
+    if (fb.meal && !(state.recentMeals || []).includes(fb.meal)) state.recentMeals = [fb.meal, ...(state.recentMeals || [])];
     closeFeedbackModal();
     showToast('✓ Feedback saved', 2000, 'success');
   } catch (err) {

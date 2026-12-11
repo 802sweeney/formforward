@@ -36,6 +36,42 @@ For matched work segments, it returns an intensity score: `100 * sum(actual_watt
 
 `server.py` attaches the result to `completed[date]['compliance']` for the day's highest-TSS activity; `coach_engine.py` does the same per day in its 14-day context (`prescribed_workout_compliance`) and folds it into the text summary the LLM reads. The frontend's Past tab shows a color-coded score badge when a match was found, or falls back to the old "Planned: X" note when it wasn't (still useful to see what was skipped, just without pretending to score it). Only laps with `device_watts=1` are used — there's no HR-based fallback; a day with no power-meter data simply gets no score.
 
+## Repeat-group parsing (`zwift_workout.parse_repeat_group`)
+
+Workout notes are parsed by three consumers -- the preview chart (`workout_profile.py`), the Zwift `.zwo` builder and the Garmin push -- and they once each carried their own copy of the "Nx M min / R min recovery" regex. `parse_repeat_group()` is now the one shared parser for that step; each consumer only converts its descriptions into its own intensity (FTP ratio or zone). It handles:
+
+- **Separators outside parentheses only.** Over-unders are written as `3x10 min over-unders (2 min @ 240W / 1 min @ 285W, repeating) with 4 min Z1 recoveries`; the old regex took the `/` inside the parentheses as the work/recovery split, producing 10-min sweet-spot reps with 1-min threshold "recoveries" and no real recoveries -- in the chart *and* the pushed Zwift/Garmin files.
+- **Over/under alternation.** A `(A min @ X / B min @ Y)` group inside the work description expands each rep into alternating A/B blocks filling the rep's duration (the last block truncated). Zwift gets these as unrolled `SteadyState`s, since `IntervalsT` only holds one on/off pair; Garmin gets them as steps inside the repeat group.
+- **Tails.** `+ 8 min Z2 bridge` after the recoveries becomes its own block (`kind: 'bridge'` in the preview, which `workout_compliance` doesn't score as work). These were previously dropped.
+- **Whether the last rep has a recovery.** Notes are inconsistent: `3x10 ... with 4 min recoveries (42 min)` means three recoveries, `3x12 ... with 4 min recoveries (44 min)` means two. The stated block total (or the main set's leading `50 min:` minus the tail) decides; with no total stated, every rep gets one, as before.
+
+## Post-workout feedback (`workout_feedback`)
+
+Feedback records how a ride *felt* and what went into it; how well it was *executed* already comes from `workout_compliance`. Keeping those separate is the point: 102% intensity at effort 2 ("Moderate") and 102% at effort 4 ("Very hard") are very different days, and that pairing is what's meant to drive decisions about workout ordering and fueling.
+
+| Field | Values | Purpose |
+|---|---|---|
+| `effort` | 1 Easy · 2 Moderate · 3 Hard · 4 Very hard · 5 Blew up | Session RPE. Labels are anchored so the scale means the same thing over time. Required. |
+| `legs` | fresh / normal / heavy | How legs felt *at the start*, to separate "the workout was hard" from "I started tired" |
+| `limiters` | JSON list of legs / breathing / energy / motivation | Not currently collected (removed from both forms); the column and `save_feedback()` support are kept in case it comes back |
+| `bottle` | water / mix | On-bike fueling |
+| `meal`, `meal_timing` | free text; fasted / <1h / 1-2h / 2-3h / 3h+ | Last meal before the ride and how long before |
+| `notes` | free text | |
+
+The labels live in three places that must stay in sync: `coach_engine.EFFORT_LABELS`, `today.html`'s `EFFORT`, and `training-plan.html`'s `FB_EFFORT`. Allowed values are validated server-side in `save_feedback()`.
+
+Both the main app's modal and `/today`'s bottom sheet prompt for any completed ride since `feedback_start_date` without feedback. The phone page asks every time it's opened (skipping only lasts until the app is closed and reopened); bottle and meal timing are pre-filled from the last answer, and past meals are offered as suggestions. The coach sees all fields in its 14-day summary via `feedback_summary()`.
+
+The table replaced an earlier 1-5 `rating` meaning "how well it went". That meaning doesn't carry over to effort, so `init_db()` drops the old table and resets `feedback_start_date` rather than migrating it.
+
+## Phone view (`/today`, `today.html`)
+
+A single-screen, phone-first page for the most common use: "what am I riding today?" It shows today's workout (name, duration/TSS, power profile, the notes split into warmup / main set / cooldown steps), a one-card recap of yesterday (actual ride, compliance score, feedback, or a warning if a planned session has no recorded ride), a one-line preview of tomorrow, and a freshness strip.
+
+`GET /api/today` returns just those three days from `load_all()` plus `last_sync` (when `strava_import.py --forward` last completed without hitting a rate limit, stored as `last_forward_sync` in `strava_sync`) and the newest stored activity. The freshness dot is green only when Strava was checked today *and* yesterday's planned session has a matching ride; anything else is amber, since today's plan may be assuming a ride the app never saw. Like `/api/data`, it calls `ensure_today_synced()` first.
+
+The server binds to `127.0.0.1` only, so the phone reaches it through Tailscale (`tailscale serve --bg 5678`) rather than by opening the port on the LAN. That keeps the coach and write endpoints off the local network without adding auth to the app.
+
 ## TSS calculation
 
 `calc_activity_tss()` is implemented in both `server.py` (for the live PMC aggregation) and `coach_engine.py` (for coach context), kept in sync manually since they're small and rarely change. Priority order:

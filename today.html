@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Today">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<title>Today's Workout</title>
+<style>
+:root {
+  --bg: #f8fafc; --surface: #fff; --border: #e2e8f0; --text: #1e293b;
+  --muted: #64748b; --accent: #3b82f6;
+  --ok: #15803d; --ok-bg: #dcfce7; --warn: #b45309; --warn-bg: #fef3c7;
+  --over: #c2410c; --under: #2563eb;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f172a; --surface: #1e293b; --border: #334155; --text: #f1f5f9;
+    --muted: #94a3b8; --accent: #60a5fa;
+    --ok: #4ade80; --ok-bg: #14532d; --warn: #fbbf24; --warn-bg: #451a03;
+    --over: #fb923c; --under: #60a5fa;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }   /* the sheet's display:flex would otherwise override it */
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg); color: var(--text);
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  max-width: 560px; margin: 0 auto;
+  -webkit-text-size-adjust: 100%;
+}
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+h1 { font-size: 22px; font-weight: 700; }
+.phase { font-size: 12px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+.card-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+.card.today { padding: 18px 16px; border-width: 2px; border-color: var(--accent); }
+.wname { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.today .wname { font-size: 24px; }
+.meta { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.today .meta { font-size: 16px; }
+
+.profile { display: flex; align-items: flex-end; height: 80px; gap: 1px; margin: 14px 0 4px; }
+.profile div { min-width: 2px; border-radius: 2px 2px 0 0; }
+
+.steps { list-style: none; margin-top: 12px; }
+.steps li { padding: 9px 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.4; }
+.steps .tag { display: block; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 1px; }
+.context { margin-top: 10px; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.zwift-btn {
+  display: block; width: 100%; margin-top: 14px; padding: 13px;
+  font: inherit; font-size: 16px; font-weight: 700; color: #fff;
+  background: var(--accent); border: 1px solid var(--accent); border-radius: 10px;
+}
+.zwift-btn.sent { background: transparent; color: var(--ok); border-color: var(--border); font-weight: 600; font-size: 15px; }
+.zwift-btn:disabled { opacity: 0.6; }
+.zwift-msg { font-size: 13px; margin-top: 8px; text-align: center; color: var(--warn); }
+.zwift-msg:empty { display: none; }
+.pacer { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+
+.pill { display: inline-block; font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 999px; margin-top: 8px; }
+.pill.ok { color: var(--ok); background: var(--ok-bg); }
+.pill.warn { color: var(--warn); background: var(--warn-bg); }
+.line { font-size: 14px; margin-top: 6px; line-height: 1.4; }
+.ontarget { color: var(--ok); } .over { color: var(--over); } .under { color: var(--under); }
+.muted { color: var(--muted); }
+
+.fresh { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); }
+.fresh-body { flex: 1; }
+.fresh button {
+  font: inherit; font-weight: 600; font-size: 13px; color: var(--accent);
+  background: none; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; flex-shrink: 0;
+}
+.fresh button:disabled { opacity: 0.5; }
+.error { color: var(--warn); text-align: center; padding: 40px 0; }
+
+/* Post-ride feedback sheet */
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet {
+  background: var(--surface); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto;
+  border-radius: 18px 18px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.sheet h2 { font-size: 20px; line-height: 1.25; }
+.sheet .sub { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.sheet .sub:empty { display: none; }
+.sheet fieldset { border: 0; margin-top: 18px; }
+.sheet legend { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { position: relative; }
+.chip input { position: absolute; opacity: 0; pointer-events: none; }
+.chip span {
+  display: block; padding: 9px 14px; border: 1px solid var(--border); border-radius: 999px;
+  font-size: 15px; background: var(--bg); cursor: pointer;
+}
+.chip input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.efforts { display: flex; flex-direction: column; gap: 6px; }
+.efforts .chip span { border-radius: 10px; padding: 10px 12px; display: flex; gap: 10px; align-items: baseline; }
+.efforts .chip b { min-width: 7.5em; }
+.efforts .chip small { color: var(--muted); font-size: 13px; }
+.efforts .chip input:checked + span small { color: rgba(255, 255, 255, 0.85); }
+.sheet input[type=text], .sheet textarea {
+  width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+}
+.sheet input[type=text] { margin-bottom: 8px; }
+.sheet textarea { min-height: 70px; resize: vertical; }
+.sheet-foot { display: flex; gap: 10px; margin-top: 20px; }
+.sheet-foot button { flex: 1; font: inherit; font-size: 16px; font-weight: 600; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.sheet-foot button[type=submit] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sheet-foot button:disabled { opacity: 0.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Today</h1>
+  <span class="phase" id="phase"></span>
+</header>
+<div class="sheet-backdrop" id="fbSheet" hidden>
+  <form class="sheet" id="fbForm">
+    <p class="sub" id="fbSub"></p>
+    <h2 id="fbTitle"></h2>
+    <div id="fbScore"></div>
+    <fieldset>
+      <legend>How hard was it?</legend>
+      <div class="efforts" id="fbEffort"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Legs at the start</legend>
+      <div class="chips" id="fbLegs"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Bottle</legend>
+      <div class="chips" id="fbBottle"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Last meal</legend>
+      <input type="text" name="meal" list="fbMeals" placeholder="What did you eat?" autocomplete="off">
+      <datalist id="fbMeals"></datalist>
+      <div class="chips" id="fbMealTiming"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Notes</legend>
+      <textarea name="notes" placeholder="Anything worth remembering…"></textarea>
+    </fieldset>
+    <p class="zwift-msg" id="fbError"></p>
+    <div class="sheet-foot">
+      <button type="button" id="fbSkip">Skip for now</button>
+      <button type="submit" id="fbSave" disabled>Save</button>
+    </div>
+  </form>
+</div>
+<main id="app"><p class="muted" style="text-align:center;padding:40px 0">Loading…</p></main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function parseDay(iso) {            // 'YYYY-MM-DD' as a local date, not UTC midnight
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function fmtDay(iso, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
+  return parseDay(iso).toLocaleDateString(undefined, opts);
+}
+function fmtDur(min) {
+  if (!min) return '';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m}m`;
+}
+function ago(iso) {
+  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const h = Math.round(mins / 60);
+  return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+}
+function isRest(p) {
+  return !p || (!p.duration_minutes && !p.tss) || /\b(rest|off)\b/i.test(p.name || '');
+}
+
+// Same zone colors as the main app's workout preview (training-plan.html)
+function zoneColor(pct) {
+  if (pct < 0.60) return '#94a3b8';
+  if (pct < 0.76) return '#38bdf8';
+  if (pct < 0.90) return '#22c55e';
+  if (pct < 1.06) return '#eab308';
+  if (pct < 1.21) return '#f97316';
+  return '#ef4444';
+}
+function profileHtml(profile) {
+  if (!profile?.length) return '';
+  const scale = Math.max(1.3, ...profile.map(s => s.power_pct));
+  return `<div class="profile" aria-hidden="true">${profile.map(s =>
+    `<div style="flex:${s.duration_sec} 0 0;height:${Math.round(s.power_pct / scale * 100)}%;background:${zoneColor(s.power_pct)}"></div>`
+  ).join('')}</div>`;
+}
+
+// Notes are "[tag] text | [tag] text | …"; [context] becomes a footnote, the rest are steps.
+function stepsHtml(notes) {
+  const parts = (notes || '').split('|').map(s => s.trim()).filter(Boolean);
+  let context = '';
+  const steps = [];
+  for (const part of parts) {
+    const m = part.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const tag = m ? m[1] : '', text = m ? m[2] : part;
+    if (/^(context|note|tip|coach|meta)/i.test(tag)) context += (context ? ' ' : '') + text;
+    else if (/^robopacer/i.test(tag)) continue;     // shown separately from the robopacer field
+    else steps.push(`<li>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${esc(text)}</li>`);
+  }
+  return (steps.length ? `<ul class="steps">${steps.join('')}</ul>` : '') +
+         (context ? `<p class="context">${esc(context)}</p>` : '');
+}
+
+function complianceHtml(c) {
+  if (!c) return '';
+  const cls = c.score_pct > 105 ? 'over' : c.score_pct < 95 ? 'under' : 'ontarget';
+  const done = c.completion_pct != null && c.completion_pct < 90 ? ` · ${c.completion_pct}% of work done` : '';
+  return `<div class="line ${cls}">🎯 ${c.score_pct}% of prescribed intensity${done}</div>`;
+}
+// Perceived effort, not execution: the compliance score covers how well it
+// went, so this is purely how hard it felt. Keep in sync with
+// coach_engine.EFFORT_LABELS.
+const EFFORT = [
+  [1, 'Easy', 'recovery'],
+  [2, 'Moderate', 'steady, in control'],
+  [3, 'Hard', 'work, but controlled'],
+  [4, 'Very hard', 'had to dig deep'],
+  [5, 'Blew up', 'had to quit'],
+];
+const LEGS = [['fresh', 'Fresh'], ['normal', 'Normal'], ['heavy', 'Heavy']];
+const BOTTLES = [['water', '💧 Water'], ['mix', '🧪 Mix']];
+const MEAL_TIMING = [['fasted', 'Fasted'], ['<1h', '<1h before'], ['1-2h', '1–2h'], ['2-3h', '2–3h'], ['3h+', '3h+']];
+
+function feedbackHtml(f) {
+  if (!f) return '';
+  const [, label] = EFFORT.find(([n]) => n === f.effort) || [];
+  return `<div class="line">Effort <strong>${f.effort}/5 · ${esc(label)}</strong>` +
+         `${f.legs ? ` <span class="muted">· legs ${esc(f.legs)}</span>` : ''}</div>` +
+         (f.notes ? `<div class="line muted">“${esc(f.notes)}”</div>` : '');
+}
+function completedHtml(c) {
+  return `<div class="line"><strong>${esc(c.name)}</strong></div>` +
+         `<div class="meta">${[fmtDur(c.duration_minutes), c.tss ? `${Math.round(c.tss)} TSS` : ''].filter(Boolean).join(' · ')}</div>`;
+}
+function metaLine(p) {
+  return [fmtDur(p.duration_minutes), p.tss ? `${Math.round(p.tss)} TSS` : ''].filter(Boolean).join(' · ');
+}
+
+function zwiftButtonHtml(sentAt) {
+  const label = sentAt
+    ? `✓ In Zwift · sent ${new Date(sentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · tap to re-send`
+    : 'Send to Zwift';
+  return `<button id="zwiftBtn" class="zwift-btn${sentAt ? ' sent' : ''}" type="button">${label}</button>` +
+         `<p class="zwift-msg" id="zwiftMsg"></p>`;
+}
+
+function todayCard(day, zwiftSent) {
+  const p = day.planned, c = day.completed;
+  let body;
+  if (isRest(p)) {
+    body = `<div class="wname">${esc(p?.name || 'Nothing planned')}</div>` +
+           (p?.notes ? `<p class="context">${esc(p.notes)}</p>` : '');
+  } else {
+    body = `<div class="wname">${esc(p.name)}</div><div class="meta">${metaLine(p)}</div>` +
+           profileHtml(p.profile) +
+           // RoboPacer days are ridden free, not as a pushed ERG workout (the
+           // server refuses those pushes), and a finished ride needs no file.
+           (!p.robopacer && !c ? zwiftButtonHtml(zwiftSent) : '') +
+           (p.robopacer ? `<div class="pacer">🤖 Ride with RoboPacer <strong>${esc(p.robopacer.pacer_name || '')}</strong>` +
+             `${p.robopacer.pacer_wkg ? ` (${p.robopacer.pacer_wkg} w/kg)` : ''} instead of ERG</div>` : '') +
+           stepsHtml(p.notes);
+  }
+  if (c) body += `<span class="pill ok">✓ Done</span>` + completedHtml(c) + complianceHtml(c.compliance) + feedbackHtml(day.feedback);
+  return `<section class="card today"><div class="card-label"><span>Today</span><span>${fmtDay(day.date)}</span></div>${body}</section>`;
+}
+
+function yesterdayCard(day) {
+  const p = day.planned, c = day.completed;
+  let body;
+  if (c) {
+    body = completedHtml(c) + complianceHtml(c.compliance) +
+           (p && !c.compliance ?`<div class="line muted">Planned: ${esc(p.name)}</div>` : '') +
+           feedbackHtml(day.feedback);
+  } else if (isRest(p)) {
+    body = `<div class="wname">${esc(p?.name || 'Rest')}</div><span class="pill ok">✓ Rest day</span>`;
+  } else {
+    // A planned session with no recorded ride is either a skip or a sync gap.
+    // Flag it, since today's plan may assume it happened.
+    body = `<div class="wname">${esc(p.name)}</div><div class="meta">${metaLine(p)}</div>` +
+           `<span class="pill warn">No ride recorded</span>` +
+           `<div class="line muted">Skipped, or Strava hasn't synced it yet.</div>`;
+  }
+  return `<section class="card"><div class="card-label"><span>Yesterday</span><span>${fmtDay(day.date)}</span></div>${body}</section>`;
+}
+
+function tomorrowCard(day) {
+  const p = day.planned;
+  const body = isRest(p)
+    ? `<div class="wname">${esc(p?.name || 'Nothing planned')}</div>`
+    : `<div class="wname">${esc(p.name)}</div><div class="meta">${metaLine(p)}</div>`;
+  return `<section class="card"><div class="card-label"><span>Tomorrow</span><span>${fmtDay(day.date)}</span></div>${body}</section>`;
+}
+
+function freshnessCard(data) {
+  const syncedToday = data.last_sync && data.last_sync.slice(0, 10) === data.today;
+  const y = data.days[0];
+  const yesterdayMissing = y.planned && !isRest(y.planned) && !y.completed;
+  const ok = syncedToday && !yesterdayMissing;
+  const syncLine = data.last_sync
+    ? `Strava checked ${new Date(data.last_sync).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` +
+      `${syncedToday ? '' : ` ${fmtDay(data.last_sync.slice(0, 10))}`} (${ago(data.last_sync)})`
+    : 'No Strava sync recorded yet';
+  const latest = data.latest_activity
+    ? `<br><span class="muted">Newest ride: ${esc(data.latest_activity.name)} · ${fmtDay(data.latest_activity.date)}</span>` : '';
+  return `<section class="card fresh">
+    <span class="dot ${ok ? 'ok' : 'warn'}"></span>
+    <div class="fresh-body">${syncLine}${latest}</div>
+    <button id="syncBtn" type="button">Sync now</button>
+  </section>`;
+}
+
+// ── Feedback sheet ──
+let fbDate = null;
+const fbSkipped = new Set();   // dates skipped this visit; asked again next time the page opens
+
+function chipsHtml(name, options, type = 'radio') {
+  return options.map(([value, label]) =>
+    `<label class="chip"><input type="${type}" name="${name}" value="${esc(value)}"><span>${esc(label)}</span></label>`
+  ).join('');
+}
+
+function openFeedback(item, data) {
+  fbDate = item.date;
+  const form = $('fbForm');
+  form.reset();
+  // Zwift ride names already carry the day ("Zwift - Saturday, Dec 5: …"),
+  // so only show the date separately when the name doesn't.
+  const name = item.completed.name;
+  const day = fmtDay(item.date, { month: 'short', day: 'numeric' });
+  $('fbTitle').textContent = name;
+  $('fbSub').textContent = name.includes(day) ? '' : fmtDay(item.date, { weekday: 'long', month: 'short', day: 'numeric' });
+  $('fbScore').innerHTML = complianceHtml(item.completed.compliance) ||
+    (item.planned ? `<div class="line muted">Planned: ${esc(item.planned)}</div>` : '');
+  // Bottle and meal timing usually repeat day to day, so start from the last answers
+  const d = data.feedback_defaults || {};
+  form.querySelector(`input[name=bottle][value="${d.bottle || 'water'}"]`).checked = true;
+  if (d.meal_timing) {
+    const t = form.querySelector(`input[name=meal_timing][value="${CSS.escape(d.meal_timing)}"]`);
+    if (t) t.checked = true;
+  }
+  $('fbMeals').innerHTML = (data.recent_meals || []).map(m => `<option value="${esc(m)}">`).join('');
+  $('fbSave').disabled = true;
+  $('fbSave').textContent = 'Save';
+  $('fbError').textContent = '';
+  $('fbSheet').hidden = false;
+}
+
+function closeFeedback() {
+  $('fbSheet').hidden = true;
+  fbDate = null;
+}
+
+async function saveFeedback(e) {
+  e.preventDefault();
+  const f = new FormData($('fbForm'));
+  const body = {
+    date: fbDate,
+    effort: Number(f.get('effort')),
+    legs: f.get('legs'),
+    bottle: f.get('bottle'),
+    meal: f.get('meal'),
+    meal_timing: f.get('meal_timing'),
+    notes: f.get('notes'),
+  };
+  $('fbSave').disabled = true;
+  $('fbSave').textContent = 'Saving…';
+  $('fbError').textContent = '';
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error((await res.json()).error || `HTTP ${res.status}`);
+  } catch (err) {
+    $('fbSave').disabled = false;
+    $('fbSave').textContent = 'Retry save';
+    $('fbError').textContent = `Couldn't save: ${err.message === 'Failed to fetch' ? "can't reach the training server" : err.message}`;
+    return;
+  }
+  closeFeedback();
+  load();   // shows the next unrated ride, if any
+}
+
+$('fbEffort').innerHTML = EFFORT.map(([n, label, desc]) =>
+  `<label class="chip"><input type="radio" name="effort" value="${n}"><span><b>${n} · ${label}</b><small>${desc}</small></span></label>`
+).join('');
+$('fbLegs').innerHTML = chipsHtml('legs', LEGS);
+$('fbBottle').innerHTML = chipsHtml('bottle', BOTTLES);
+$('fbMealTiming').innerHTML = chipsHtml('meal_timing', MEAL_TIMING);
+$('fbForm').addEventListener('submit', saveFeedback);
+$('fbForm').addEventListener('change', () => {
+  $('fbSave').disabled = !$('fbForm').querySelector('input[name=effort]:checked');
+});
+$('fbSkip').addEventListener('click', () => { fbSkipped.add(fbDate); closeFeedback(); });
+
+async function load() {
+  try {
+    const res = await fetch('/api/today', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const [yesterday, today, tomorrow] = data.days;
+    $('title').textContent = fmtDay(data.today, { weekday: 'long', month: 'short', day: 'numeric' });
+    $('phase').textContent = today.phase ? `${today.phase} phase` : '';
+    $('app').innerHTML = todayCard(today, data.zwift_sent) + yesterdayCard(yesterday) + tomorrowCard(tomorrow) + freshnessCard(data);
+    $('syncBtn').addEventListener('click', syncNow);
+    $('zwiftBtn')?.addEventListener('click', () => sendToZwift(today.date));
+    const next = (data.pending_feedback || []).find(p => !fbSkipped.has(p.date));
+    if (next && $('fbSheet').hidden) openFeedback(next, data);
+  } catch (e) {
+    $('app').innerHTML = `<p class="error">Couldn't reach the training server.<br><span class="muted">Is your Mac awake and server.py running?</span></p>`;
+  }
+}
+
+async function sendToZwift(date) {
+  const btn = $('zwiftBtn');
+  btn.disabled = true;
+  btn.textContent = 'Sending…';
+  $('zwiftMsg').textContent = '';
+  let res;
+  try {
+    res = await (await fetch('/api/zwift/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date })
+    })).json();
+  } catch (e) {
+    res = { ok: false, error: "Couldn't reach the training server." };
+  }
+  if (res.ok) return load();   // re-render from the Zwift folder's actual state
+  btn.disabled = false;
+  btn.textContent = 'Send to Zwift';
+  $('zwiftMsg').textContent = res.error || 'Send failed.';
+}
+
+async function syncNow() {
+  const btn = $('syncBtn');
+  btn.disabled = true;
+  btn.textContent = 'Syncing…';
+  try { await fetch('/api/sync-strava', { method: 'POST' }); } catch (e) {}
+  await load();
+}
+
+load();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// Home-screen apps stay suspended in memory, so reopening one is a new
+// visit: refresh, and ask again about anything skipped last time.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if ($('fbSheet').hidden) fbSkipped.clear();
+  load();
+});
+</script>
+</body>
+</html>

@@ -801,6 +801,7 @@ def forward_sync(conn, access_token):
 
     new_ids = []
     run_total = 0
+    rate_limited = False
     try:
         while True:
             activities = fetch_page(access_token, after=after_ts)
@@ -828,8 +829,14 @@ def forward_sync(conn, access_token):
 
     except RateLimitReached as e:
         print(f"⚠️   Rate limit: {e}")
+        rate_limited = True
 
     print(f"✅  {run_total} new activities added.")
+
+    # Recorded only on a complete check, so the /today page's "synced at" time
+    # means "Strava had nothing newer than this", not just "we tried".
+    if not rate_limited:
+        set_state(conn, 'last_forward_sync', datetime.now().isoformat(timespec='seconds'))
 
     # Fetch streams + laps for new activities and report quality
     if new_ids:

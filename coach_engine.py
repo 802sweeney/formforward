@@ -19,6 +19,34 @@ from datetime import date as dt_date, datetime, timedelta
 from auto_sync import ensure_today_synced
 from workout_compliance import score_workout
 
+# Perceived effort (session RPE) from the post-workout feedback form. This is
+# how hard the ride *felt*; how well it was executed is the compliance score.
+EFFORT_LABELS = {
+    1: 'Easy -- recovery effort',
+    2: 'Moderate -- steady',
+    3: 'Hard but controlled',
+    4: 'Very hard -- had to dig deep',
+    5: 'Blew up -- had to quit',
+}
+
+
+def feedback_summary(fb):
+    """One bracketed line of athlete feedback for the coach's text summary."""
+    parts = [f"perceived effort {fb['effort']}/5 ({EFFORT_LABELS.get(fb['effort'], '?')})"]
+    if fb.get('legs'):
+        parts.append(f"legs {fb['legs']} at the start")
+    if fb.get('limiters'):
+        parts.append(f"limited by {', '.join(fb['limiters'])}")
+    fuel = f"fueling: {fb.get('bottle') or 'water'} bottle"
+    if fb.get('meal') or fb.get('meal_timing'):
+        when = 'fasted' if fb.get('meal_timing') == 'fasted' else (
+            f"{fb['meal_timing']} before" if fb.get('meal_timing') else '')
+        fuel += f", last meal {' '.join(x for x in (fb.get('meal'), when) if x)}"
+    parts.append(fuel)
+    if fb.get('notes'):
+        parts.append(f'notes: "{fb["notes"]}"')
+    return f" [athlete: {'; '.join(parts)}]"
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE, 'training.db')
 
@@ -225,8 +253,12 @@ def assemble_coach_context():
 
         athlete_feedback = {}
         if 'workout_feedback' in tables:
-            athlete_feedback = {r['date']: {'rating': r['rating'], 'notes': r['notes'], 'bottle': r['bottle']}
-                                 for r in c.execute('SELECT date, rating, notes, bottle FROM workout_feedback')}
+            for r in c.execute('SELECT date, effort, legs, limiters, bottle, meal, meal_timing, notes '
+                               'FROM workout_feedback'):
+                fb = dict(r)
+                fb['limiters'] = json.loads(fb['limiters'] or '[]')
+                fb['effort_label'] = EFFORT_LABELS.get(fb['effort'])
+                athlete_feedback[fb.pop('date')] = fb
         
         # 4. Phases & Races
         phases = [dict(r) for r in c.execute('SELECT start_date, end_date, name FROM phases ORDER BY start_date').fetchall()]
@@ -408,7 +440,7 @@ def assemble_coach_context():
         if is_today:
             prefix += " [TODAY]"
         fb = athlete_feedback.get(d_iso)
-        fb_suffix = f" [athlete rated {fb['rating']}/5" + (f": \"{fb['notes']}\"]" if fb.get('notes') else "]") if fb else ""
+        fb_suffix = feedback_summary(fb) if fb else ""
         comp_suffix = ""
         if compliance:
             comp_suffix = f" [executed prescribed workout at {compliance['score_pct']}% of target intensity"
