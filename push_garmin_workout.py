@@ -15,6 +15,8 @@ from datetime import date, datetime
 
 import garth
 
+from zwift_workout import parse_repeat_group
+
 TOKEN_DIR = os.path.expanduser("~/.garth")
 
 # ── Step builders (format derived from Garmin Connect API inspection) ─────────
@@ -238,25 +240,25 @@ def parse_workout_steps(name, notes, total_duration_min=60):
             continue
 
         # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery or 3x12 min with 4 min recovery
-        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)(?:/|with)\s*(\d+)\s*(min|m|s|sec)\b(.*)', p, re.IGNORECASE)
-        if m_rep:
-            reps = int(m_rep.group(1))
-            work_val = int(m_rep.group(2))
-            work_unit = m_rep.group(3)
-            work_secs = work_val * 60 if 'm' in work_unit else work_val
-            work_desc = m_rep.group(4)
-            work_zone = detect_zone(work_desc) or 5
-
-            rest_val = int(m_rep.group(5))
-            rest_unit = m_rep.group(6)
-            rest_secs = rest_val * 60 if 'm' in rest_unit else rest_val
-
-            sub_steps = [
-                interval(1, work_secs, zone=work_zone, power=True),
-                recovery(2, rest_secs, zone=1)
-            ]
-            steps.append(repeat_group(order, reps, sub_steps))
-            order += 1
+        rep = parse_repeat_group(p)
+        if rep:
+            work = [(secs, detect_zone(desc) or 5) for secs, desc in rep['work']]
+            sub_steps = [interval(i + 1, secs, zone=z, power=True) for i, (secs, z) in enumerate(work)]
+            sub_steps.append(recovery(len(sub_steps) + 1, rep['rest'][0], zone=1))
+            # A repeat group always includes its recovery, so when the last rep
+            # has none, it's added after the group as standalone steps.
+            grouped = rep['reps'] if rep['final_rest'] else rep['reps'] - 1
+            if grouped:
+                steps.append(repeat_group(order, grouped, sub_steps))
+                order += 1
+            if grouped < rep['reps']:
+                for secs, z in work:
+                    steps.append(interval(order, secs, zone=z, power=True))
+                    order += 1
+            for secs, desc in rep['tail']:
+                z = detect_zone(desc)
+                steps.append(interval(order, secs, zone=z, power=(z is not None and z >= 3)))
+                order += 1
             continue
 
         # Steady block / Flush check

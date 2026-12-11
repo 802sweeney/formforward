@@ -40,6 +40,18 @@ def format_workout_title(target_date_str, title):
         return title or "Workout"
 
 
+def zwo_filename(target_date, workout_name):
+    """e.g. Thursday_Oct_15_Race_Sharpeners.zwo"""
+    base_name = re.sub(r'[^A-Za-z0-9]+', '_', format_workout_title(target_date, workout_name)).strip('_')
+    return f"{base_name}.zwo"
+
+
+def zwift_pushed_file(target_date, workout_name):
+    """Path of this workout's .zwo if it's currently in Zwift's folder, else None."""
+    path = os.path.join(get_athlete_dir(), zwo_filename(target_date, workout_name))
+    return path if os.path.isfile(path) else None
+
+
 def cleanup_zwift_workouts(athlete_dir):
     """
     Moves all existing .zwo files in the athlete's workout folder to Workouts_Archive
@@ -117,6 +129,97 @@ def extract_power_ratio(text, default=0.65, ftp=278):
     return default
 
 
+_DUR = r'(\d+)\s*(min|m|s|sec)\b'
+
+
+def _dur_secs(val, unit):
+    return int(val) * 60 if 'm' in unit.lower() else int(val)
+
+
+def parse_repeat_group(text):
+    """
+    Parse a repeat-group step like "5x2 min @ 295W / 3 min recovery" or
+    "3x10 min over-unders (2 min @ 240W / 1 min @ 285W, repeating) with
+    4 min Z1 recoveries + 8 min Z2 bridge". Shared by the Zwift, Garmin and
+    preview-chart parsers so the three can't disagree about structure.
+
+    Returns None if text isn't a repeat group, else a dict of
+    (duration_secs, description) pairs; each consumer turns descriptions into
+    its own intensity (power ratio, HR/power zone):
+      reps: int
+      work: one rep's work blocks -- a single block normally, or the
+            alternating over/under blocks filling the rep's duration
+      rest: the recovery after each rep
+      final_rest: whether the last rep is also followed by a recovery
+      tail: blocks following the repeats ("+ 8 min Z2 bridge")
+
+    The work/recovery separator ("/" or "with") is only looked for outside
+    parentheses, so a parenthesised "(2 min @ 240W / 1 min @ 285W)" isn't
+    mistaken for "1 min recovery".
+    """
+    m = re.search(r'(\d+)\s*[xX]\s*' + _DUR, text, re.IGNORECASE)
+    if not m:
+        return None
+    reps = int(m.group(1))
+    work_secs = _dur_secs(m.group(2), m.group(3))
+    rest = text[m.end():]
+
+    # Same-length copy with parenthesised content blanked, so match offsets
+    # are valid in the original text.
+    masked = re.sub(r'\([^()]*\)', lambda p: '(' + '#' * (len(p.group()) - 2) + ')', rest)
+    sep = re.search(r'(?:/|\bwith\b)\s*' + _DUR, masked, re.IGNORECASE)
+    if not sep:
+        return None
+    work_desc = rest[:sep.start()]
+    after, after_masked = rest[sep.end():], masked[sep.end():]
+
+    tail = []
+    tail_starts = [t for t in re.finditer(r'\+\s*' + _DUR, after_masked, re.IGNORECASE)]
+    for i, t in enumerate(tail_starts):
+        end = tail_starts[i + 1].start() if i + 1 < len(tail_starts) else len(after)
+        tail.append((_dur_secs(t.group(1), t.group(2)), after[t.end():end]))
+    rest_desc = after[:tail_starts[0].start()] if tail_starts else after
+
+    work = [(work_secs, work_desc)]
+    alt = re.search(r'\(\s*' + _DUR + r'([^/()]*)/\s*' + _DUR + r'([^()]*)\)', work_desc, re.IGNORECASE)
+    if alt:
+        a = (_dur_secs(alt.group(1), alt.group(2)), alt.group(3))
+        b = (_dur_secs(alt.group(4), alt.group(5)), alt.group(6))
+        if a[0] > 0 and b[0] > 0 and a[0] + b[0] <= work_secs:
+            work, left, i = [], work_secs, 0
+            while left > 0:
+                secs, desc = (a, b)[i % 2]
+                work.append((min(secs, left), desc))
+                left -= secs
+                i += 1
+
+    # Notes aren't consistent about whether the last rep is followed by a
+    # recovery: "3x10 min with 4 min recoveries (42 min)" has three, while
+    # "3x12 min with 4 min recoveries (44 min)" has two. Use the stated block
+    # total -- "50 min:" on the main set minus the tail, or else "(44 min)" --
+    # to decide, and keep a final recovery whenever there's nothing to go on.
+    # The main-set header wins when both are present: it's what the planned
+    # duration is built from, and the parenthesised figure has been seen to
+    # contradict it ("53 min: 3x15 min ... 4 min recoveries (57 min total)").
+    rest_secs = _dur_secs(sep.group(1), sep.group(2))
+    stated = None
+    m_head = re.match(r'\s*(?:\[[^\]]*\]\s*)?(\d+)\s*min\s*:', text, re.IGNORECASE)
+    m_tot = re.search(r'\(\s*(\d+)\s*min(?:\s+total)?\s*\)', rest_desc, re.IGNORECASE)
+    if m_head:
+        stated = int(m_head.group(1)) * 60 - sum(secs for secs, _ in tail)
+    elif m_tot:
+        stated = int(m_tot.group(1)) * 60
+    final_rest = stated != reps * (work_secs + rest_secs) - rest_secs
+
+    return {
+        'reps': reps,
+        'work': work,
+        'rest': (rest_secs, rest_desc),
+        'final_rest': final_rest,
+        'tail': tail,
+    }
+
+
 def build_zwo_xml(formatted_name, description, notes, duration_min=60, ftp=278):
     root = ET.Element('workout_file')
     ET.SubElement(root, 'author').text = 'Form Forward Virtual Coach'
@@ -173,29 +276,50 @@ def build_zwo_xml(formatted_name, description, notes, duration_min=60, ftp=278):
             continue
 
         # Repeat group check: e.g. 5x2 min @ 295W / 3 min recovery or 3x15 min with 4 min recovery
-        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)(?:/|with)\s*(\d+)\s*(min|m|s|sec)\b(.*)', p, re.IGNORECASE)
-        if m_rep:
-            reps = int(m_rep.group(1))
-            work_val = int(m_rep.group(2))
-            work_unit = m_rep.group(3)
-            work_secs = work_val * 60 if 'm' in work_unit else work_val
-            work_desc = m_rep.group(4)
-            work_ratio = extract_power_ratio(work_desc, default=1.10, ftp=ftp)
-
-            rest_val = int(m_rep.group(5))
-            rest_unit = m_rep.group(6)
-            rest_secs = rest_val * 60 if 'm' in rest_unit else rest_val
-            rest_desc = m_rep.group(7)
+        rep = parse_repeat_group(p)
+        if rep:
+            rest_secs, rest_desc = rep['rest']
             rest_ratio = extract_power_ratio(rest_desc, default=0.50, ftp=ftp)
-
-            ET.SubElement(workout, 'IntervalsT', {
-                'Repeat': str(reps),
-                'OnDuration': str(work_secs),
-                'OffDuration': str(rest_secs),
-                'OnPower': f'{work_ratio:.2f}',
-                'OffPower': f'{rest_ratio:.2f}',
-                'pace': '0'
-            })
+            work = [(secs, extract_power_ratio(desc, default=1.10, ftp=ftp)) for secs, desc in rep['work']]
+            reps = rep['reps']
+            if len(work) == 1:
+                # IntervalsT always ends with an off period, so when the last
+                # rep has no recovery, it's ridden as a separate SteadyState.
+                grouped = reps if rep['final_rest'] else reps - 1
+                if grouped:
+                    ET.SubElement(workout, 'IntervalsT', {
+                        'Repeat': str(grouped),
+                        'OnDuration': str(work[0][0]),
+                        'OffDuration': str(rest_secs),
+                        'OnPower': f'{work[0][1]:.2f}',
+                        'OffPower': f'{rest_ratio:.2f}',
+                        'pace': '0'
+                    })
+                if grouped < reps:
+                    ET.SubElement(workout, 'SteadyState', {
+                        'Duration': str(work[0][0]),
+                        'Power': f'{work[0][1]:.2f}',
+                        'pace': '0'
+                    })
+            else:
+                # Over/unders: IntervalsT only holds one on/off pair, so unroll
+                # each rep into its alternating blocks plus the recovery.
+                for i in range(reps):
+                    blocks = list(work)
+                    if rep['final_rest'] or i < reps - 1:
+                        blocks.append((rest_secs, rest_ratio))
+                    for secs, ratio in blocks:
+                        ET.SubElement(workout, 'SteadyState', {
+                            'Duration': str(secs),
+                            'Power': f'{ratio:.2f}',
+                            'pace': '0'
+                        })
+            for secs, desc in rep['tail']:
+                ET.SubElement(workout, 'SteadyState', {
+                    'Duration': str(secs),
+                    'Power': f"{extract_power_ratio(desc, default=0.65, ftp=ftp):.2f}",
+                    'pace': '0'
+                })
             has_elements = True
             continue
 
@@ -256,9 +380,8 @@ def push_zwift_workout(workout_name, target_date, notes=None, duration_minutes=N
         desc = (notes or workout_name or '')[:300]
         xml_content = build_zwo_xml(formatted_name, desc, notes, duration_min=duration_minutes, ftp=ftp)
 
-        # 3. Create safe filename: e.g. Thursday_Oct_15_Race_Sharpeners.zwo
-        base_name = re.sub(r'[^A-Za-z0-9]+', '_', formatted_name).strip('_')
-        filename = f"{base_name}.zwo"
+        # 3. Create safe filename
+        filename = zwo_filename(target_date, workout_name)
         dest_path = os.path.join(athlete_dir, filename)
 
         with open(dest_path, 'w', encoding='utf-8') as f:

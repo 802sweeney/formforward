@@ -4,16 +4,17 @@ Parse a planned workout's notes into a flat list of timed segments, for
 rendering a Zwift-style power-over-time bar preview in the UI.
 
 This intentionally mirrors zwift_workout.py's build_zwo_xml() parsing rules
-(warmup/cooldown detection, the Nx M min repeat-group pattern, context/option
-tag skipping, the has_cooldown stop-guard) so the preview matches what
-actually gets pushed to Zwift. It's a separate, read-only copy rather than a
-shared import so this purely cosmetic feature can't affect the tested device
--push path -- if the two ever need to diverge (e.g. a new notes convention),
-update both.
+(warmup/cooldown detection, context/option tag skipping, the has_cooldown
+stop-guard) so the preview matches what actually gets pushed to Zwift.
+Repeat groups (Nx M min, including over/unders) go through the shared
+zwift_workout.parse_repeat_group(), which the Garmin push uses too. The rest
+is a separate, read-only copy rather than a shared import so this purely
+cosmetic feature can't affect the tested device-push path -- if the two ever
+need to diverge (e.g. a new notes convention), update both.
 """
 import re
 
-from zwift_workout import extract_power_ratio
+from zwift_workout import extract_power_ratio, parse_repeat_group
 
 SKIP_PREFIXES = (
     '[context]', '[note', '[tip', '[coach', '[meta', '[option',
@@ -64,22 +65,21 @@ def parse_workout_segments(notes, duration_min=60, ftp=278):
             continue
 
         # Repeat group: e.g. 5x2 min @ 295W / 3 min recovery or 3x12 min with 4 min recovery
-        m_rep = re.search(r'(\d+)\s*[xX]\s*(\d+)\s*(min|m|s|sec)\b(.*?)(?:/|with)\s*(\d+)\s*(min|m|s|sec)\b(.*)', p, re.IGNORECASE)
-        if m_rep:
-            reps = int(m_rep.group(1))
-            work_val = int(m_rep.group(2))
-            work_unit = m_rep.group(3)
-            work_secs = work_val * 60 if 'm' in work_unit else work_val
-            work_ratio = extract_power_ratio(m_rep.group(4), default=1.10, ftp=ftp)
+        rep = parse_repeat_group(p)
+        if rep:
+            work = [(secs, extract_power_ratio(desc, default=1.10, ftp=ftp)) for secs, desc in rep['work']]
+            rest_secs, rest_desc = rep['rest']
+            rest_ratio = extract_power_ratio(rest_desc, default=0.50, ftp=ftp)
 
-            rest_val = int(m_rep.group(5))
-            rest_unit = m_rep.group(6)
-            rest_secs = rest_val * 60 if 'm' in rest_unit else rest_val
-            rest_ratio = extract_power_ratio(m_rep.group(7), default=0.50, ftp=ftp)
-
-            for _ in range(reps):
-                segments.append({'kind': 'interval', 'duration_sec': work_secs, 'power_pct': work_ratio})
-                segments.append({'kind': 'recovery', 'duration_sec': rest_secs, 'power_pct': rest_ratio})
+            for i in range(rep['reps']):
+                for secs, ratio in work:
+                    segments.append({'kind': 'interval', 'duration_sec': secs, 'power_pct': ratio})
+                if rep['final_rest'] or i < rep['reps'] - 1:
+                    segments.append({'kind': 'recovery', 'duration_sec': rest_secs, 'power_pct': rest_ratio})
+            # 'bridge', not 'steady': filler between the main set and the
+            # cooldown, so workout_compliance doesn't score it as work.
+            for secs, desc in rep['tail']:
+                segments.append({'kind': 'bridge', 'duration_sec': secs, 'power_pct': extract_power_ratio(desc, default=0.65, ftp=ftp)})
             has_elements = True
             continue
 
