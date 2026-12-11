@@ -1,0 +1,24 @@
+venv/
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
+
+# Generated files
+strava_analysis.png
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+
+# Lambda build artifacts / installers (regenerable, too large for git)
+strava-lambda/strava-lambda.zip
+strava-lambda/AWSCLIV2.pkg
