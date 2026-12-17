@@ -15,6 +15,7 @@ from datetime import date, datetime
 
 import garth
 
+from robopacer import robopacer_suggestion
 from zwift_workout import parse_repeat_group
 
 TOKEN_DIR = os.path.expanduser("~/.garth")
@@ -69,6 +70,15 @@ def _step(order, type_id, type_key, end_cond, end_val, tgt, zone=None, desc=None
 def warmup(order, est_secs=900):
     """Lap-button warmup — user presses lap when ready."""
     return _step(order, 1, "warmup", END_LAP, est_secs, TGT_NONE)
+
+def timed_warmup(order, secs=900):
+    """Warmup that advances on its own after secs."""
+    return _step(order, 1, "warmup", END_TIME, secs, TGT_NONE)
+
+def open_ended(order, zone, power=False, est_secs=3600, desc=None):
+    """Steady block that runs until the rider presses lap."""
+    tgt = TGT_PWR if power else TGT_HR
+    return _step(order, 3, "interval", END_LAP, est_secs, tgt, zone=zone, desc=desc)
 
 def cooldown(order, est_secs=600):
     """Lap-button cooldown."""
@@ -182,6 +192,9 @@ def detect_zone(text):
         return int(m_z.group(1))
     if 'vo2' in text_lower:
         return 5
+    # Before the FTP check: sweet spot notes usually say "~88% FTP".
+    if 'sweet spot' in text_lower:
+        return 3
     if 'threshold' in text_lower or 'ftp' in text_lower:
         return 4
     if 'tempo' in text_lower or 'sweetspot' in text_lower:
@@ -200,6 +213,34 @@ def detect_zone(text):
         if w >= 155: return 2
         return 1
     return None
+
+
+LONG_RIDE_WARMUP_SECS = 900
+
+
+def long_ride_steps(notes):
+    """
+    Long steady rides (the ones the app routes to a RoboPacer: one continuous
+    block over 20 min, no interval sets) go to the watch as a 15-min warmup,
+    then the steady block with no end time -- the ride ends when the rider
+    presses lap, since outdoor rides rarely match the planned duration.
+    Returns None for any other workout.
+    """
+    if not robopacer_suggestion(notes):
+        return None
+    parts = [p.strip() for p in (notes or '').split('|') if p.strip()]
+    if any(parse_repeat_group(p) for p in parts):
+        return None
+    main = next((p for p in parts if p.lower().startswith('[main')), None)
+    if main is None:
+        main = max(parts, key=lambda p: int((re.search(r'(\d+)\s*min', p) or [0, 0])[1]))
+    m_time = re.search(r'(\d+)\s*min', main)
+    zone = detect_zone(main) or 2
+    return [
+        timed_warmup(1, LONG_RIDE_WARMUP_SECS),
+        open_ended(2, zone, power=zone >= 3, est_secs=int(m_time.group(1)) * 60 if m_time else 3600,
+                   desc="Ride until you're done, then press lap"),
+    ]
 
 
 def parse_workout_steps(name, notes, total_duration_min=60):
@@ -357,7 +398,7 @@ def push_workout(workout_name, target_date, notes=None, duration_minutes=None):
             steps = w["steps"]
         else:
             desc = (notes or workout_name or formatted_name)[:250]
-            steps = parse_workout_steps(workout_name, notes, duration_minutes)
+            steps = long_ride_steps(notes) or parse_workout_steps(workout_name, notes, duration_minutes)
 
         payload = build_payload(formatted_name, desc, steps)
         result = garth.connectapi("/workout-service/workout", method="POST", json=payload)

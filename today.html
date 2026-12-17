@@ -121,6 +121,9 @@ h1 { font-size: 22px; font-weight: 700; }
 .sheet-foot button { flex: 1; font: inherit; font-size: 16px; font-weight: 600; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 .sheet-foot button[type=submit] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .sheet-foot button:disabled { opacity: 0.45; }
+.coach-note { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fdba74; color: #7c2d12; font-size: 14px; line-height: 1.45; }
+.coach-note b { display: block; margin-bottom: 3px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; }
+@media (prefers-color-scheme: dark) { .coach-note { background: #431407; border-color: #9a3412; color: #fed7aa; } }
 </style>
 </head>
 <body>
@@ -133,6 +136,7 @@ h1 { font-size: 22px; font-weight: 700; }
     <p class="sub" id="fbSub"></p>
     <h2 id="fbTitle"></h2>
     <div id="fbScore"></div>
+    <div class="coach-note" id="fbCoachNote" hidden></div>
     <fieldset>
       <legend>How hard was it?</legend>
       <div class="efforts" id="fbEffort"></div>
@@ -281,8 +285,8 @@ function todayCard(day, zwiftSent) {
            // RoboPacer days are ridden free, not as a pushed ERG workout (the
            // server refuses those pushes), and a finished ride needs no file.
            (!p.robopacer && !c ? zwiftButtonHtml(zwiftSent) : '') +
-           (p.robopacer ? `<div class="pacer">🤖 Ride with RoboPacer <strong>${esc(p.robopacer.pacer_name || '')}</strong>` +
-             `${p.robopacer.pacer_wkg ? ` (${p.robopacer.pacer_wkg} w/kg)` : ''} instead of ERG</div>` : '') +
+           (p.robopacer ? `<div class="pacer">🤖 ${p.robopacer.outdoor ? 'Riding inside instead? ' : ''}Ride with RoboPacer <strong>${esc(p.robopacer.pacer_name || '')}</strong>` +
+             `${p.robopacer.pacer_wkg ? ` (${p.robopacer.pacer_wkg} w/kg)` : ''}${p.robopacer.outdoor ? ', using the indoor version in the notes' : ' instead of ERG'}</div>` : '') +
            stepsHtml(p.notes);
   }
   if (c) body += `<span class="pill ok">✓ Done</span>` + completedHtml(c) + complianceHtml(c.compliance) + feedbackHtml(day.feedback);
@@ -356,6 +360,8 @@ function openFeedback(item, data) {
   $('fbSub').textContent = name.includes(day) ? '' : fmtDay(item.date, { weekday: 'long', month: 'short', day: 'numeric' });
   $('fbScore').innerHTML = complianceHtml(item.completed.compliance) ||
     (item.planned ? `<div class="line muted">Planned: ${esc(item.planned)}</div>` : '');
+  $('fbCoachNote').hidden = !item.coach_note;
+  $('fbCoachNote').innerHTML = item.coach_note ? `<b>🧠 Coach's note</b>${esc(item.coach_note)}` : '';
   // Bottle and meal timing usually repeat day to day, so start from the last answers
   const d = data.feedback_defaults || {};
   form.querySelector(`input[name=bottle][value="${d.bottle || 'water'}"]`).checked = true;

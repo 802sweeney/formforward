@@ -20,7 +20,6 @@ It also includes an LLM-based training coach that reads your real training histo
 graph TD
   subgraph Frontend [Frontend: single-file HTML/JS]
     A["training-plan.html<br/>PMC chart · planner · AI coach UI"]
-    B["training-load-dashboard.html<br/>recovery / fatigue dashboard"]
     C["route-planner.html<br/>Leaflet map + segment search"]
   end
 
@@ -40,7 +39,6 @@ graph TD
   LLM[("Claude API / Gemini API")]
 
   A <--> S
-  B <--> S
   C <--> RS
   S -->|reads/writes| DB
   S -->|spawns subprocess| SI
@@ -59,7 +57,6 @@ graph TD
 |---|---|
 | `server.py` | Main HTTP server. Serves the frontend, exposes the `/api/*` JSON endpoints, owns all SQLite access, runs a background thread that syncs Strava every weekday morning. |
 | `training-plan.html` | The primary UI: PMC chart (Chart.js), weekly planner table, settings, and the AI coach chat panel. Single file, no build step. |
-| `training-load-dashboard.html` | A secondary dark-themed dashboard focused on acute recovery / fatigue-deficit tracking. |
 | `strava_import.py` | Standalone script that pages through the Strava API (OAuth2 refresh-token flow, zero third-party dependencies required; falls back from `requests` to `urllib` automatically) and upserts activities into `training.db`. Cursor-based resume means it can be interrupted and picked back up exactly where it left off. Runs both as a CLI tool and as a subprocess spawned by `server.py`. |
 | `coach_engine.py` | Assembles a complete, deterministic snapshot of training state (PMC numbers, 14-day history, upcoming plan, persistent memory) and sends it to an LLM with a strict output schema (`propose_plan_updates`). Supports Anthropic Claude (tool use) and Google Gemini (function calling, with an automatic model-cascade failover on rate limits / overload). Nothing is written to the database until the human approves the proposal. |
 | `push_garmin_workout.py` / `garmin_auth.py` | Build a Garmin Connect structured workout (warmup, intervals/recovery, cooldown, with HR or power-zone targets) from a planned workout's notes and push it via the unofficial `garth` client. `garmin_auth.py` performs one-time login (with MFA support) and caches the session token. |
@@ -97,7 +94,6 @@ To enable the optional integrations:
 ```
 server.py                    Main HTTP server + SQLite logic
 training-plan.html           Primary frontend (PMC chart, planner, AI coach UI)
-training-load-dashboard.html Secondary recovery/fatigue dashboard
 coach_engine.py               AI coach: context assembly + Claude/Gemini dispatch
 strava_import.py              Strava to SQLite sync (resumable, paginated)
 garmin_auth.py                One-time Garmin Connect login

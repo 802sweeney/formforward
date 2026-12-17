@@ -18,6 +18,8 @@ from urllib.parse import urlparse
 
 from auto_sync import ensure_today_synced
 from robopacer import robopacer_suggestion
+import overreach
+import season
 from workout_compliance import score_workout
 from workout_profile import parse_workout_segments
 from zwift_workout import zwift_pushed_file
@@ -26,7 +28,6 @@ PORT = 5678
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB   = os.path.join(BASE, 'training.db')
 HTML = os.path.join(BASE, 'training-plan.html')
-HTML_DASHBOARD = os.path.join(BASE, 'training-load-dashboard.html')
 HTML_TODAY = os.path.join(BASE, 'today.html')
 STATIC = os.path.join(BASE, 'static')
 STATIC_TYPES = {'.png': 'image/png', '.webmanifest': 'application/manifest+json', '.js': 'text/javascript'}
@@ -94,6 +95,9 @@ def init_db():
                       ('feedback_start_date', json.dumps(dt_date.today().isoformat())))
         c.commit()
     coach_engine.init_coach_db()
+    with db_conn() as c:
+        season.init_season_db(c)
+        c.commit()
 
 
 # ── TSS calculation (mirrors strava_import.py logic) ─────────────────────────
@@ -173,7 +177,7 @@ def load_all():
             planned[r['date']] = {
                 'name': r['name'], 'tss': r['tss'],
                 'duration_minutes': r['duration_minutes'], 'notes': r['notes'],
-                'robopacer': robopacer_suggestion(r['notes'], ftp=ftp, weight_lbs=weight_lbs),
+                'robopacer': robopacer_suggestion(r['notes'], ftp=ftp, weight_lbs=weight_lbs, name=r['name']),
                 'profile': profile
             }
 
@@ -266,8 +270,11 @@ def load_all():
 
         feedback = load_feedback(c) if 'workout_feedback' in tables else {}
 
-    return {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list,
+    data = {'settings': settings, 'planned': planned, 'completed': completed, 'completedList': completed_list,
             'phases': phases, 'feedback': feedback, 'recentMeals': recent_meals(feedback)}
+    # Shown at the top of the feedback card, the one place a past ride is reliably looked at.
+    data['coachNotes'] = {d: n for d in pending_feedback(data) if (n := overreach.note_for(data, d))}
+    return data
 
 
 def load_today():
@@ -318,9 +325,10 @@ def load_today():
     # Last answers to pre-fill, since most days' bottle and meal timing repeat
     last_fb = data['feedback'][max(data['feedback'])] if data['feedback'] else {}
     pending = [{
-        'date':      d,
-        'completed': data['completed'][d],
-        'planned':   (data['planned'].get(d) or {}).get('name'),
+        'date':       d,
+        'completed':  data['completed'][d],
+        'planned':    (data['planned'].get(d) or {}).get('name'),
+        'coach_note': data['coachNotes'].get(d),
     } for d in pending_feedback(data)]
 
     return {
@@ -558,6 +566,7 @@ def strava_sync():
 # ── HTTP Handler ──────────────────────────────────────────────────────────────
 
 import coach_engine
+import season_planner
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass  # silence access log
@@ -603,8 +612,6 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         if p in ('/', '/training-plan.html'):
             self.send_html(HTML)
-        elif p in ('/dashboard', '/dashboard.html', '/training-load-dashboard.html'):
-            self.send_html(HTML_DASHBOARD)
         elif p in ('/today', '/today.html'):
             self.send_html(HTML_TODAY)
         elif p == '/sw.js':
@@ -619,7 +626,16 @@ class Handler(BaseHTTPRequestHandler):
         elif p == '/api/data':
             if ensure_today_synced():
                 write_snapshot()
+            season_planner.start_generation(auto=True)
             self.send_json(load_all())
+        elif p == '/api/season':
+            season_planner.start_generation(auto=True)
+            with db_conn() as c:
+                data = season.load_season(c)
+            data['job'] = season_planner.job_status()
+            data['today'] = dt_date.today().isoformat()
+            data['grid_weeks_ahead'] = season.GRID_WEEKS_AHEAD
+            self.send_json(data)
         elif p == '/api/coach/context':
             if ensure_today_synced():
                 write_snapshot()
@@ -633,15 +649,17 @@ class Handler(BaseHTTPRequestHandler):
             with db_conn() as c:
                 msgs_desc = [dict(r) for r in c.execute('SELECT id, role, content, proposed_json, applied, created_at FROM coach_messages ORDER BY id DESC LIMIT 100').fetchall()]
                 msgs = list(reversed(msgs_desc))
-                mems = [dict(r) for r in c.execute('SELECT id, category, content, active, created_at FROM coach_memory ORDER BY category, id').fetchall()]
+                mems = [dict(r) for r in c.execute('SELECT id, category, content, active, created_at FROM coach_memory ORDER BY active DESC, id DESC').fetchall()]
             has_gemini = bool(coach_engine.get_gemini_api_key())
             has_claude = bool(coach_engine.get_claude_api_key())
             self.send_json({'messages': msgs, 'memories': mems, 'has_api_key': has_gemini or has_claude, 'has_gemini_key': has_gemini, 'has_claude_key': has_claude})
         elif p == '/api/coach/memory':
             coach_engine.init_coach_db()
             with db_conn() as c:
-                mems = [dict(r) for r in c.execute('SELECT id, category, content, active, created_at FROM coach_memory ORDER BY category, id').fetchall()]
+                mems = [dict(r) for r in c.execute('SELECT id, category, content, active, created_at FROM coach_memory ORDER BY active DESC, id DESC').fetchall()]
             self.send_json({'memories': mems})
+        elif p == '/api/coach/docs':
+            self.send_json({'docs': coach_engine.load_training_docs()})
         else:
             self.send_json({'error': 'not found'}, 404)
 
@@ -707,20 +725,28 @@ class Handler(BaseHTTPRequestHandler):
                 c.commit()
 
             context = coach_engine.assemble_coach_context()
+            context['overreach_events'] = overreach.recent_events(load_all(), dt_date.today().isoformat())
             res = coach_engine.query_coach(msg, context, history_messages=hist, model=model, api_key=api_key)
             
             if res.get('ok'):
                 prop_json = json.dumps(res.get('proposed_workouts', [])) if res.get('proposed_workouts') else None
+                now_iso = datetime.now().isoformat()
                 with db_conn() as c:
                     c.execute('INSERT INTO coach_messages (role, content, proposed_json, created_at) VALUES (?,?,?,?)',
-                              ('model', res.get('coach_response', ''), prop_json, datetime.now().isoformat()))
+                              ('model', res.get('coach_response', ''), prop_json, now_iso))
+                    # Notes are saved as soon as the coach makes them, not on
+                    # Apply -- otherwise anything said in a reply without a
+                    # workout change was silently forgotten.
+                    for mem in res.get('new_memories') or []:
+                        if (mem.get('content') or '').strip():
+                            c.execute('INSERT INTO coach_memory (category, content, active, created_at) VALUES (?,?,?,?)',
+                                      (mem.get('category') or 'observation', mem['content'].strip(), 1, now_iso))
                     c.commit()
             self.send_json(res)
 
         elif p == '/api/coach/apply':
             coach_engine.init_coach_db()
             workouts = body.get('proposed_workouts', [])
-            new_memories = body.get('new_memories', [])
             msg_id = body.get('message_id')
             with db_conn() as c:
                 for w in workouts:
@@ -733,10 +759,6 @@ class Handler(BaseHTTPRequestHandler):
                             'INSERT OR REPLACE INTO workouts (date, name, tss, duration_minutes, notes) VALUES (?,?,?,?,?)',
                             (d, w.get('name',''), float(w.get('tss',0)), int(w.get('duration_minutes',0)), w.get('notes',''))
                         )
-                now_iso = datetime.now().isoformat()
-                for mem in new_memories:
-                    c.execute('INSERT INTO coach_memory (category, content, active, created_at) VALUES (?,?,?,?)',
-                              (mem.get('category','rule'), mem.get('content',''), 1, now_iso))
                 if msg_id:
                     c.execute('UPDATE coach_messages SET applied=1 WHERE id=?', (msg_id,))
                 c.commit()
@@ -754,6 +776,79 @@ class Handler(BaseHTTPRequestHandler):
                           (cat, content, 1, datetime.now().isoformat()))
                 c.commit()
             self.send_json({'ok': True})
+
+        elif p == '/api/season/event':
+            kind, name = body.get('kind'), (body.get('name') or '').strip()
+            start, end = body.get('start_date'), body.get('end_date') or None
+            priority = body.get('priority') if kind == 'race' else None
+            try:
+                dt_date.fromisoformat(start)
+                if end:
+                    dt_date.fromisoformat(end)
+            except (TypeError, ValueError):
+                return self.send_json({'ok': False, 'error': 'a valid start date is required'}, 400)
+            if kind not in season.EVENT_KINDS or not name:
+                return self.send_json({'ok': False, 'error': 'kind and name are required'}, 400)
+            if kind == 'race' and priority not in season.RACE_PRIORITIES:
+                return self.send_json({'ok': False, 'error': 'races need a priority: A, B or C'}, 400)
+            if end and end < start:
+                return self.send_json({'ok': False, 'error': 'the end date is before the start date'}, 400)
+            with db_conn() as c:
+                if body.get('id'):
+                    c.execute('UPDATE season_events SET kind=?, name=?, start_date=?, end_date=?, priority=?, notes=? WHERE id=?',
+                              (kind, name, start, end, priority, body.get('notes', ''), body['id']))
+                else:
+                    c.execute('INSERT INTO season_events (kind, name, start_date, end_date, priority, notes) VALUES (?,?,?,?,?,?)',
+                              (kind, name, start, end, priority, body.get('notes', '')))
+                c.commit()
+            self.send_json({'ok': True})
+
+        elif p == '/api/season/flag':
+            # {key, fix: index} applies a suggested fix; {key, keep: true} keeps it as is.
+            with db_conn() as c:
+                flag = next((f for f in season.load_flags(c, season.load_events(c)) if f['key'] == body.get('key')), None)
+                if not flag:
+                    return self.send_json({'ok': False, 'error': 'That issue no longer applies.'}, 404)
+                if body.get('keep'):
+                    c.execute('INSERT OR REPLACE INTO season_flags_kept (key, kept_at) VALUES (?,?)',
+                              (flag['key'], datetime.now().isoformat(timespec='seconds')))
+                else:
+                    try:
+                        season.apply_fix(c, flag['fixes'][int(body.get('fix'))])
+                    except (TypeError, ValueError, IndexError):
+                        return self.send_json({'ok': False, 'error': 'unknown fix'}, 400)
+                c.commit()
+            self.send_json({'ok': True})
+
+        elif p == '/api/season/draft':
+            with db_conn() as c:
+                open_flags = [f for f in season.load_flags(c, season.load_events(c)) if not f['kept']]
+            if open_flags:
+                return self.send_json({'ok': False, 'error': 'Fix or keep the flagged date issues first.'}, 409)
+            if not season_planner.start_draft((body.get('feedback') or '').strip()):
+                return self.send_json({'ok': False, 'error': 'The coach is already working on something; try again in a minute.'}, 409)
+            self.send_json({'ok': True, 'job': season_planner.job_status()})
+
+        elif p == '/api/season/activate':
+            with db_conn() as c:
+                plan = c.execute('SELECT status FROM season_plan WHERE id=1').fetchone()
+                if not plan:
+                    return self.send_json({'ok': False, 'error': 'Draft a season first.'}, 400)
+                season.activate(c)
+                c.commit()
+            write_snapshot()
+            season_planner.start_generation()
+            self.send_json({'ok': True, 'job': season_planner.job_status()})
+
+        elif p == '/api/season/generate':
+            season_planner.start_generation()
+            self.send_json({'ok': True, 'job': season_planner.job_status()})
+
+        elif p == '/api/coach/docs':
+            err = coach_engine.save_training_doc(body.get('key'), body.get('content'))
+            if err:
+                return self.send_json({'ok': False, 'error': err}, 400)
+            self.send_json({'ok': True, 'docs': coach_engine.load_training_docs()})
 
         elif p == '/api/coach/memory/toggle':
             mem_id = body.get('id')
@@ -789,14 +884,6 @@ class Handler(BaseHTTPRequestHandler):
 
             if not name:
                 return self.send_json({'ok': False, 'error': f'No planned workout found for {date}'}, 404)
-
-            with db_conn() as c:
-                raw = {r['key']: r['value'] for r in c.execute('SELECT key, value FROM settings')}
-            settings = {k: (json.loads(v) if v else v) for k, v in raw.items()}
-            rp = robopacer_suggestion(notes, ftp=float(settings.get('ftp', 278)), weight_lbs=settings.get('weight_lbs'))
-            if rp:
-                pacer = rp.get('pacer_name') or 'the matching pacer'
-                return self.send_json({'ok': False, 'error': f"This session's main effort is {rp['duration_min']:.0f} min, over our 20-min ERG cutoff. Ride with RoboPacer {pacer} ({rp.get('pacer_wkg')} w/kg) in Zwift instead of pushing a structured workout."}, 400)
 
             try:
                 import push_garmin_workout
@@ -862,6 +949,11 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path).path
         if p.startswith('/api/workout/'):
             delete_workout(p.rsplit('/', 1)[-1])
+            self.send_json({'ok': True})
+        elif p.startswith('/api/season/event/'):
+            with db_conn() as c:
+                c.execute('DELETE FROM season_events WHERE id=?', (p.rsplit('/', 1)[-1],))
+                c.commit()
             self.send_json({'ok': True})
         elif p.startswith('/api/coach/memory/'):
             mem_id = p.rsplit('/', 1)[-1]

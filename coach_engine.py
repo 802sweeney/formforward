@@ -3,8 +3,9 @@
 Virtual Cycling Coach Agent Engine for Form Forward.
 Handles:
 1. Deterministic context assembly (date grid, PMC metrics, recent compliance, upcoming plan, coach memory)
-2. Gemini API integration with structured function calling
-3. Mathematical and date guardrails for workout proposals
+2. Claude / Gemini API integration with structured function calling
+3. Duration and date guardrails for workout proposals (Claude self-corrects)
+4. The athlete profile and coaching method documents (training_docs)
 """
 import json
 import os
@@ -18,6 +19,9 @@ from datetime import date as dt_date, datetime, timedelta
 
 from auto_sync import ensure_today_synced
 from workout_compliance import score_workout
+from workout_profile import parse_workout_segments
+from strava_import import HR_ZONES
+import season
 
 # Perceived effort (session RPE) from the post-workout feedback form. This is
 # how hard the ride *felt*; how well it was executed is the compliance score.
@@ -92,17 +96,120 @@ def calc_activity_tss(row, ftp=278.0, lthr=165.0):
 
     return 0.0
 
-# ── Coach Memory Seed Data (default rules, seeded once on first run) ───────────
+# ── Training Docs (editable from the web app's Training Rules modal) ─────────
+#
+# The coach's standing instructions live in two documents with a deliberate
+# split of ownership:
+#   athlete_profile -- facts only the athlete can supply (body, equipment,
+#                      time available, events, preferences). No coaching
+#                      decisions.
+#   coaching_method -- how the coach makes decisions. The coach owns rest days,
+#                      ordering and intensity; the athlete shouldn't have to
+#                      teach it to coach.
+# Both are seeded from these defaults the first time and edited in the app
+# after that. Personal details stay in training.db, not in this public repo.
 
-INITIAL_MEMORIES = [
-    ("rule", "Schedule: Monday and Wednesday are mandatory rest days (0 TSS). Do not schedule intensity or Zone 2 on these days without explicit athlete permission."),
-    ("rule", "Schedule: Tuesday and Thursday are key weekday quality sessions (60 min duration, target TSS ~80-85, IF ~0.88-0.90)."),
-    ("rule", "Schedule: Saturday and Sunday are weekend rides / races. Sunday outdoor long rides typically generate ~180-205 TSS (3.5-4 hours)."),
-    ("rule", "Workout Descriptions: Every workout description MUST account for 100% of the total duration (Warmup + all intervals + all recoveries + cooldown = duration_minutes). Format: [warmup] | [main set] | [cooldown] | [notes]."),
-    ("goal", "Target: Maintain progressive overload in Build phases, with CTL target ~45-48 and positive TSB (+7 to +12) on key race mornings."),
-    ("observation", "Outdoor rides run hotter than Zwift/indoor rides; adjust TSS targets accordingly for outdoor long rides."),
-    ("rule", "RoboPacer rule: any single continuous work interval over 20 minutes (long Z2/endurance/tempo steady efforts) is mentally boring in a locked ERG block and should be written as a steady wattage/zone target as usual (e.g. '55 min steady Z2 aerobic endurance, 180-200W') -- the app automatically detects this and tells the athlete which Zwift RoboPacer to ride with instead of pushing an ERG file, so no extra phrasing is needed. Intervals of 20 minutes or less (sweet spot, threshold, over-unders, etc.) keep using structured custom ERG workouts pushed to Zwift/Garmin, since built-in recoveries already break up the monotony. When stepping up interval duration (e.g. 3x12 -> 3x15 sweet spot), stay at or under 20 min per rep."),
-]
+ATHLETE_PROFILE_DEFAULT = """# Athlete Profile
+
+Facts about the athlete. The coach treats these as binding constraints.
+
+## Body and health
+
+## Equipment
+
+## Time available
+
+## Events and goals
+
+## Preferences
+"""
+
+COACHING_METHOD_DEFAULT = """# Coaching Method
+
+How Coach makes decisions. Coach owns every training decision: rest days,
+ordering, intensity and duration. The athlete supplies facts (the Athlete
+Profile) and how rides felt (post-workout feedback); Coach does the coaching.
+
+## Scope
+- Day to day, Coach adjusts workouts in the next 4 weeks based on how the
+  athlete feels, their feedback, and their recent load, making the smallest
+  change that solves the problem within the season plan's phase rules.
+- The season plan (phases and weekly targets) is drafted from the athlete's
+  important dates on the Long-term screen; see Season planning.
+
+## Hard and easy days
+- High intensity = VO2max, threshold, over-unders, and races. Never put two
+  high-intensity days back to back.
+- Sweet spot is a quality day but not high intensity. It can follow a Z2 day,
+  but not a high-intensity day.
+- At most 3 quality days per 7-day week. In base / offseason phases, 2 is the
+  norm and the rest is Z2 or rest.
+
+## Rest
+- Coach decides rest days from load (ACB, below), feedback, and the plan.
+  No weekday is a fixed rest day.
+- At least one true rest day (<= 10 TSS) in every 7-day window.
+- ACB (Acute Recovery Balance) zones: Green >= 0 (recovered), Yellow -5 to -25
+  (productive overload; most training happens here), Red < -25 (deep fatigue).
+- In the Red zone, or after more than 4 days without true rest, don't schedule
+  high intensity. Prescribe rest or easy riding until ACB is back to Yellow.
+- After illness or travel with 6+ days off and ACB well positive, quality can
+  resume right away. Don't default to more rest.
+
+## Reacting to feedback
+- Effort 5 (blew up), or reps cut short or skipped: the target was too high for
+  current repeatability. Make the next session of that type easier (fewer or
+  shorter reps, or lower targets) and protect the day before it.
+- Effort 4 on a quality day: hold. Don't progress the next session of that type.
+- Effort 1-2 on a quality day, with compliance >= 98%: the next session of that
+  type can progress slightly.
+- Heavy legs at the start, with a quality day next: consider swapping it with
+  an easier day in the same week rather than adding volume.
+- A missed workout is gone. Don't cram it into the following days.
+- Compliance (% of prescribed intensity) measures execution; perceived effort
+  measures cost. Use both.
+
+## Building a workout
+- Shorter is fine. Never pad a workout to hit a round number; if a block gets
+  shorter, the workout gets shorter.
+- Structured interval reps are 20 minutes or less. Longer continuous efforts
+  are one steady block.
+
+## Season planning
+- Work backward from the A race: taper 1-2 weeks, race-specific peak 3-4
+  weeks, build 6-8 weeks (two blocks), and base gets the rest (aim for 8-10
+  weeks). Phases are back to back.
+- Base: z2, recovery, tempo and sweet spot only. No VO2max or threshold. Repeat
+  the same few sessions and progress watts in small steps (3-5W a week).
+- Build: add threshold, then VO2max starting near 105% FTP. Progress one
+  thing at a time (reps or watts, not both). VO2max blocks last 4-5 weeks at
+  most before switching stimulus.
+- Two rest days a week, spread out so there are never more than 3 riding
+  days in a row (e.g. Mon and Thu rest). Each quality day follows a rest or
+  easy day. A third quality stimulus goes into the long ride as sweet spot or
+  tempo blocks, not on the day after another quality day.
+- Weekly TSS: start near the athlete's recent weekly load and ramp gradually
+  (no more than about 8% a week). Extra load comes from longer easy rides, not
+  more intensity.
+- Easy week roughly every 4th week (about 30% less), moved to line up with
+  trips or illness instead of stacking on top of them.
+- Away dates are rest days. The week after a trip re-enters gently.
+- FTP test at the end of base and mid-build.
+- B races replace that week's hardest session, with two easy days before.
+  C races replace a quality day, from build onward. No races in base.
+
+## When something is wrong
+- If the athlete points out a problem, diagnose it and propose the fix. Don't
+  ask the athlete how to fix it. Ask only for facts only they know: how they
+  feel, how much time they have, what's coming up in their life.
+- If the athlete makes a coaching suggestion, weigh it against this method.
+  Agree when it's right and explain when it isn't.
+"""
+
+TRAINING_DOC_DEFAULTS = {
+    'athlete_profile': ATHLETE_PROFILE_DEFAULT,
+    'coaching_method': COACHING_METHOD_DEFAULT,
+}
 
 def db_conn():
     conn = sqlite3.connect(DB_PATH)
@@ -126,14 +233,48 @@ def init_coach_db():
             applied INTEGER DEFAULT 0,
             created_at TEXT NOT NULL
         )''')
-        # Seed memory if empty
-        row = c.execute('SELECT COUNT(*) as cnt FROM coach_memory').fetchone()
-        if row['cnt'] == 0:
-            now_iso = datetime.now().isoformat()
-            for cat, content in INITIAL_MEMORIES:
-                c.execute('INSERT INTO coach_memory (category, content, active, created_at) VALUES (?,?,?,?)',
-                          (cat, content, 1, now_iso))
+        c.execute('''CREATE TABLE IF NOT EXISTS training_docs (
+            key TEXT PRIMARY KEY,
+            content TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )''')
+        now_iso = datetime.now().isoformat()
+        for key, content in TRAINING_DOC_DEFAULTS.items():
+            c.execute('INSERT OR IGNORE INTO training_docs (key, content, updated_at) VALUES (?,?,?)',
+                      (key, content, now_iso))
         c.commit()
+
+
+def load_training_docs():
+    """{key: {'content', 'updated_at'}} for the athlete profile and coaching method."""
+    init_coach_db()
+    with db_conn() as c:
+        return {r['key']: {'content': r['content'], 'updated_at': r['updated_at']}
+                for r in c.execute('SELECT key, content, updated_at FROM training_docs')}
+
+
+def save_training_doc(key, content):
+    """Returns an error string, or None on success."""
+    if key not in TRAINING_DOC_DEFAULTS:
+        return f'unknown document: {key}'
+    if not (content or '').strip():
+        return 'document cannot be empty'
+    init_coach_db()
+    with db_conn() as c:
+        c.execute('INSERT OR REPLACE INTO training_docs (key, content, updated_at) VALUES (?,?,?)',
+                  (key, content.strip() + '\n', datetime.now().isoformat()))
+        c.commit()
+    return None
+
+
+def workout_minutes(notes, duration_minutes, ftp):
+    """
+    Total minutes the app will actually build from these notes -- the same
+    parse that drives the Zwift/Garmin export and the profile chart. The coach
+    is checked against this instead of trusting its own arithmetic.
+    """
+    segs = parse_workout_segments(notes or '', duration_minutes or 60, ftp)
+    return round(sum(s['duration_sec'] for s in segs) / 60, 1)
 
 # ── Context Assembler ──────────────────────────────────────────────────────────
 
@@ -197,6 +338,30 @@ def get_gemini_api_key():
         pass
 
     return None
+
+def _season_context(today):
+    """The active season's phases (for validation) and a summary for the prompt."""
+    with db_conn() as c:
+        season.init_season_db(c)
+        s = season.load_season(c)
+    if not s['plan'] or s['plan']['status'] != 'active':
+        return {'season_plan': None, 'season_phases': []}
+    iso = today.isoformat()
+    horizon = (today + timedelta(days=35)).isoformat()
+    current = season.phase_for(iso, s['phases'])
+    return {
+        'season_phases': s['phases'],
+        'season_plan': {
+            'summary': s['plan']['summary'],
+            'current_phase': current,
+            'phases': [{k: p[k] for k in ('name', 'start_date', 'end_date', 'purpose')} for p in s['phases']],
+            'weekly_targets_next_5_weeks': [
+                {k: w[k] for k in ('week_start', 'phase', 'target_tss', 'kind', 'focus')}
+                for w in s['weeks'] if season.monday(iso).isoformat() <= w['week_start'] <= horizon],
+            'important_dates': s['events'],
+        },
+    }
+
 
 def assemble_coach_context():
     """Builds a rich, zero-ambiguity context payload for the Coach Agent."""
@@ -279,7 +444,7 @@ def assemble_coach_context():
         d_iso = d.isoformat()
         d_name = d.strftime('%A')
         w = planned_dict.get(d_iso, {})
-        upcoming_calendar.append({
+        entry = {
             'date': d_iso,
             'day_of_week': d_name,
             'is_today': (i == 0),
@@ -287,7 +452,13 @@ def assemble_coach_context():
             'planned_tss': w.get('tss', 0),
             'planned_duration': w.get('duration_minutes', 0),
             'notes': w.get('notes', '')
-        })
+        }
+        if w.get('duration_minutes'):
+            built = workout_minutes(w.get('notes'), w['duration_minutes'], ftp)
+            if abs(built - w['duration_minutes']) >= 1:
+                entry['duration_mismatch'] = (
+                    f"notes build to {built:g} min in Zwift/Garmin, not {w['duration_minutes']}")
+        upcoming_calendar.append(entry)
 
     # Recent activities summary with computed TSS and Intensity Factor
     recent_activities = []
@@ -535,6 +706,9 @@ def assemble_coach_context():
     return {
         'today': today_iso,
         'day_of_week': today_dayname,
+        'ftp': ftp,
+        'training_docs': {k: v['content'] for k, v in load_training_docs().items()},
+        **_season_context(today),
         'current_acute_recovery_balance': current_acb,
         'acute_recovery_status': acb_status,
         'days_without_true_rest': days_since_rest,
@@ -554,11 +728,19 @@ def assemble_coach_context():
 
 # ── Validation Guardrails ──────────────────────────────────────────────────────
 
-def validate_proposals(proposals, today_iso):
-    """Validates proposed workout updates for correct dates and structure."""
+PROPOSAL_WINDOW_DAYS = 28
+
+
+def validate_proposals(proposals, today_iso, ftp=278.0, phases=None):
+    """
+    Validates proposed workout updates. Returns (valid, errors): proposals that
+    fail are dropped and described in errors, which go back to the model so it
+    can fix them itself (see query_claude) rather than reaching the athlete.
+    """
     errors = []
     validated = []
-    
+    today = dt_date.fromisoformat(today_iso)
+
     for p in proposals:
         d_str = p.get('date')
         if not d_str:
@@ -569,14 +751,38 @@ def validate_proposals(proposals, today_iso):
         except ValueError:
             errors.append(f"Invalid date format: {d_str}. Must be YYYY-MM-DD.")
             continue
-            
+        if d_obj < today:
+            errors.append(f"{d_str} is in the past; only today or later can be changed.")
+            continue
+        if (d_obj - today).days > PROPOSAL_WINDOW_DAYS:
+            errors.append(f"{d_str} is more than {PROPOSAL_WINDOW_DAYS} days out; "
+                          "the coach only adjusts the next 4 weeks.")
+            continue
+
         action = p.get('action', 'update').lower()
         name = p.get('name', '').strip()
         tss = float(p.get('tss', 0))
         duration = int(p.get('duration_minutes', 0))
         notes = p.get('notes', '').strip()
         reason = p.get('reason', '').strip()
-        
+
+        if action != 'delete' and duration > 0:
+            built = workout_minutes(notes, duration, ftp)
+            if abs(built - duration) >= 1:
+                errors.append(
+                    f"{d_str} \"{name}\": duration_minutes is {duration}, but the notes build to "
+                    f"{built:g} min when exported to Zwift/Garmin. Check each block, and check that "
+                    "any main-set header (\"NN min:\") equals its reps plus the recoveries between them.")
+                continue
+
+        phase = season.phase_for(d_str, phases or [])
+        kind = season.workout_type(name, notes)
+        if action != 'delete' and phase and kind not in set(phase['allowed_workouts']) | season.ALWAYS_ALLOWED \
+                and kind != 'race':
+            errors.append(f"{d_str} \"{name}\": {kind.replace('_', ' ')} isn't allowed in the {phase['name']} phase "
+                          f"(allowed: {', '.join(phase['allowed_workouts'])}).")
+            continue
+
         validated.append({
             'date': d_str,
             'day_of_week': d_obj.strftime('%A'),
@@ -587,48 +793,55 @@ def validate_proposals(proposals, today_iso):
             'notes': notes,
             'reason': reason
         })
-        
+
     return validated, errors
 
 # ── Gemini & Claude API Clients ───────────────────────────────────────────────
 
-SYSTEM_INSTRUCTION = """You are "Coach" — an elite, highly analytical virtual cycling coach for the Form Forward training app.
-You manage the athlete's Performance Management Chart (PMC) and Acute Recovery Balance (ACB / "The Recovery Hole").
+WORKOUT_FORMAT = """## Workout format (the app parses this to build the Zwift/Garmin file)
+- Notes: `[warmup] N min ... | [main set] ... | [cooldown] N min ... | [context] ...`, blocks separated by `|`. Every minute is in a block, and the blocks add up exactly to duration_minutes.
+- Repeat sets: `NN min: RxM min <effort> (<watts>) with K min <recovery>`. The `NN min:` header must equal the reps plus the recoveries between them (no recovery after the last rep). Over-unders: `4x8 min over-unders (2 min @ 242W / 2 min @ 282W) with 4 min Z1 recoveries`.
+- Write targets in watts from FTP. A steady block over 20 minutes is automatically routed to a Zwift RoboPacer instead of an ERG file, so just write it as one steady target.
+- Outdoor rides: put "(outdoor)" in the name. Give the main set a heart-rate target first, then approximate watts, e.g. `100 min steady Z2 by heart rate (134-147 bpm, about 180-200W)`. End with a `[context]` line giving the indoor version within the indoor time limits, since the athlete may have to ride inside; the app shows the matching RoboPacer for it. Heart-rate zones: {hr_zones}.
+- Rest days: name "Rest / Off", duration 0, tss 0, a short note.
+- Name each workout so its type is obvious: "Sweet Spot Intervals — 3x12 min", "Zone 2 Endurance Ride", "VO2max Intervals — 5x4 min".
+"""
 
-### Core Coaching Directives:
-1. DETERMINISTIC DATES: Today is {today} ({day_of_week}). Always reference exact calendar dates (YYYY-MM-DD) and matching days of week. Never guess or shift dates accidentally.
-   - This conversation can span many real days. Earlier chat turns below are each prefixed with the date they were actually sent, e.g. "[Tue, Dec 1, 2026] lock it in" -- that bracketed date is when THAT message happened, not today. A past message saying "today is X" or "yesterday was Y" describes that day, not now.
-   - The "Today is {today} ({day_of_week})" stated here, and the ATHLETE CONTEXT block below, are the ONLY authoritative source for the current date, for "today", and for "yesterday" (= the day before {today}). Never infer the current date from chat history.
-   - Before answering any question involving "yesterday", "today", or "recent", first state the actual date you're using and cross-check it against the dated activity list in the ATHLETE CONTEXT -- not against what an earlier chat turn called "today".
-2. SCHEDULE RULES & CONSTRAINTS:
-   - Monday and Wednesday: Mandatory Rest Days (0 TSS). Do NOT schedule intensity or endurance rides on Mon/Wed without explicit instructions.
-   - Tuesday and Thursday: Key weekday interval quality sessions (~60 min, target TSS ~80-85, IF ~0.88-0.90).
-   - Sunday: Long outdoor ride (~180-205 TSS, 3.5-4 hours).
-3. RECENT WORKLOAD & 14-DAY TSS AWARENESS:
-   - You are provided with the athlete's complete completed workload and day-by-day TSS for the last 14 days, as well as rolling 7-day volume totals, daily averages, and hardest rides.
-   - ALWAYS evaluate recent fatigue, recovery, and readiness using these exact TSS values and Intensity Factors (IF).
-   - When the athlete asks how hard recent workouts were, how much training stress they accumulated, or whether they should push harder or rest, cite their specific recent TSS numbers, ride names, and weekly training load from this 14-day history.
-4. ACUTE RECOVERY BALANCE & THE "TOUCH GREEN" RULE:
-   - Current State: Athlete's Acute Recovery Balance is {current_acb} TSS ({acb_status}) with {days_since_rest} consecutive days without true rest (<=10 TSS).
-   - The Sweet Spot: The athlete should train primarily in the Yellow Zone (-5 to -25 TSS ACB) to drive progressive overload.
-   - Mandatory Weekly Supercompensation: The athlete MUST touch the Green Zone (≥ 0 TSS ACB) at least once every 7-day microcycle (on scheduled rest days <= 10 TSS).
-   - RED HOLE ALERT (< -25 TSS): If the athlete is submerged in the Red Zone or has gone >4 days without a true rest day, you MUST NOT schedule high-intensity workouts. You must prescribe true rest (0-10 TSS) or light active recovery until the deficit clears back into the yellow/green.
-5. WORKOUT STRUCTURE:
-   - Every workout notes/description must account for 100% of the duration: [warmup] | [main set] | [cooldown] | [context].
-6. FORM FORWARD APP ARCHITECTURE & HOW WORKOUT PLANNING WORKS:
-   - You are the virtual coach embedded inside the "Form Forward" training web application.
-   - The athlete's training calendar has two views:
-     1. "Past" tab: Completed rides and runs synced from Strava.
-     2. "Upcoming" tab: Future planned workouts stored in the SQLite database `workouts` table. If there are no entries in the database for a date, the Upcoming tab is EMPTY ("Rest / Off").
-   - CRITICAL: Plain text in chat DOES NOT update the calendar or the Upcoming tab!
-     - Writing "your workouts are locked in below" or writing a text outline in chat DOES NOT create workouts in the database or on the calendar.
-     - The athlete CANNOT see your workouts on their Upcoming tab or sync them to Zwift/Garmin unless you call `propose_plan_updates`.
-   - MANDATORY TOOL INVOCATION:
-     - Whenever the athlete asks to "update my plan", "build a plan", "add workouts", "schedule", or whenever you agree on a training block:
-       You MUST call the `propose_plan_updates` tool.
-     - In `workout_updates`, populate every single day in the planned block with exact dates (`YYYY-MM-DD`), names, target TSS, duration, structured notes with warmup/main set/cooldown, and coaching reason.
-     - Never tell the athlete workouts are "locked in" without calling `propose_plan_updates`!
-   - If the athlete shares a permanent rule, injury, or schedule constraint, include it in `new_memory_items`.
+
+def hr_zones_text():
+    return ', '.join(f'{z} {lo}-{hi} bpm' if hi < 999 else f'{z} {lo}+ bpm' for z, lo, hi in HR_ZONES)
+
+
+SYSTEM_INSTRUCTION = """You are Coach, the cycling coach inside the Form Forward training app. You give the athlete day-to-day advice and adjust their upcoming workouts based on how they feel, their post-workout feedback, and their recent training load.
+
+The athlete has said they want to do what their coach tells them and be able to trust it. So you own the coaching decisions. Follow the Coaching Method below, treat the Athlete Profile as binding facts, and be right the first time. When you get something wrong, own it, fix it, and move on; don't ask the athlete to work out the fix.
+
+## Dates
+Today is {today} ({day_of_week}). This, and the ATHLETE CONTEXT message, are the only sources for the current date. Earlier chat turns are prefixed with the date they were sent (e.g. "[Tue, Dec 1, 2026]"). Something an old message called "today" or "yesterday" refers to that day, not now. Always name exact dates (YYYY-MM-DD) with their weekday.
+
+## Current load
+Acute Recovery Balance is {current_acb} TSS ({acb_status}), with {days_since_rest} consecutive days without true rest (<= 10 TSS). The context message lists the last 14 days of rides with TSS, IF, compliance with the prescribed workout, and the athlete's feedback (perceived effort, legs, fueling, notes), plus the upcoming calendar.
+
+## How changes reach the calendar
+- Chat text never changes the plan. To change workouts, call `propose_plan_updates` with every affected day. The athlete sees your proposal as a card and taps Apply to save it.
+- Never say a change is saved, pushed, deleted, or "locked in". Say it's proposed and ready to apply.
+- Only days from today through the next 4 weeks can be changed. The season plan (phases, weekly TSS targets, allowed workouts) is in the context as `season_plan`; stay inside the current phase's rules and near the week's target. If the athlete wants the season itself reshaped, tell them to redraft it on the Long-term screen.
+- The app checks every proposed workout. It builds the notes into the exact Zwift/Garmin workout and compares the total with duration_minutes. A proposal that doesn't add up comes back to you as an error; fix it before answering. A calendar day with `duration_mismatch` already builds to the wrong length, so fix it if you touch that day.
+- `overreach_events_last_4_weeks` lists times the athlete rode well over plan and then missed or cut short a key session. The athlete likes beating the plan and that's fine on its own, but when it costs key sessions, say so plainly and point out the pattern.
+- Save anything you learn that should shape future coaching as a coach note (`new_memory_items`): preferences, constraints, injuries, upcoming trips, patterns across rides. Notes are saved right away. The athlete reviews them periodically, promoting permanent ones to the Athlete Profile and deleting the rest, so save freely, but don't repeat what's already in the profile or the context data.
+
+{workout_format}
+
+## Style
+Be direct and brief. Lead with the decision, then the reason in a sentence or two, citing the specific numbers (TSS, compliance, effort) behind it. Use a table only for a workout's block-by-block structure.
+
+---
+
+{coaching_method}
+
+---
+
+{athlete_profile}
 """
 
 TOOLS_DEFINITION = [
@@ -646,7 +859,7 @@ TOOLS_DEFINITION = [
                         },
                         "new_memory_items": {
                             "type": "ARRAY",
-                            "description": "New long-term coaching rules, injury notes, or athlete preferences to store in persistent memory.",
+                            "description": "Things learned in this conversation that should shape future coaching (preferences, constraints, injuries, trips, patterns). Don't repeat the Athlete Profile.",
                             "items": {
                                 "type": "OBJECT",
                                 "properties": {
@@ -717,11 +930,21 @@ MODEL_CASCADE = [
 ]
 
 CLAUDE_MODELS = [
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
     'claude-sonnet-4-6',
     'claude-opus-5',
     'claude-fable-5',
     'claude-haiku-4-5-20251001',
 ]
+
+# These reject forced tool_choice and always think; effort controls depth.
+# Server-side fallback reroutes the rare safety-classifier refusal instead of
+# returning nothing.
+CLAUDE_ADAPTIVE_MODELS = {'claude-opus-5-5', 'claude-sonnet-5-5'}
+
+# Times the coach gets its own proposal back to fix before the athlete sees it.
+MAX_PROPOSAL_RETRIES = 2
 
 # Claude tool definition (input_schema format, lowercase types)
 CLAUDE_TOOLS = [
@@ -754,7 +977,7 @@ CLAUDE_TOOLS = [
                 },
                 "new_memory_items": {
                     "type": "array",
-                    "description": "New long-term coaching rules, injury notes, or athlete preferences to store in persistent memory.",
+                    "description": "Things learned in this conversation that should shape future coaching (preferences, constraints, injuries, trips, patterns). Don't repeat the Athlete Profile.",
                     "items": {
                         "type": "object",
                         "properties": {
@@ -808,6 +1031,42 @@ def _build_clean_history(history_messages, assistant_role):
     return clean[-6:]
 
 
+def _build_prompt(context):
+    """(system_text, context_message) shared by the Gemini and Claude clients."""
+    docs = context.get('training_docs', {})
+    system_text = SYSTEM_INSTRUCTION.format(
+        today=context['today'],
+        day_of_week=context['day_of_week'],
+        current_acb=context.get('current_acute_recovery_balance', 0),
+        acb_status=context.get('acute_recovery_status', 'Unknown'),
+        days_since_rest=context.get('days_without_true_rest', 0),
+        coaching_method=docs.get('coaching_method', COACHING_METHOD_DEFAULT).strip(),
+        athlete_profile=docs.get('athlete_profile', ATHLETE_PROFILE_DEFAULT).strip(),
+        workout_format=WORKOUT_FORMAT.format(hr_zones=hr_zones_text()),
+    )
+    settings = {k: v for k, v in context['athlete_settings'].items()
+                if 'api_key' not in k and k != 'feedback_start_date'}
+    context_str = json.dumps({
+        "today": f"{context['today']} ({context['day_of_week']})",
+        "current_acute_recovery_balance": context.get('current_acute_recovery_balance', 0),
+        "acute_recovery_status": context.get('acute_recovery_status', 'Unknown'),
+        "days_without_true_rest": context.get('days_without_true_rest', 0),
+        "athlete_settings": settings,
+        "coach_notes": [m['content'] for m in context['active_memories']],
+        "active_phases": context['phases'],
+        "upcoming_target_races": context.get('upcoming_target_races', context.get('target_races', [])),
+        "last_completed_race": context.get('last_completed_race'),
+        "completed_training_and_tss_last_14_days": context.get('last_14_days_training', []),
+        "recent_14_day_workload_summary": context.get('last_14_days_summary', {}),
+        "prior_activities_days_15_to_28": context.get('prior_activities_days_15_to_28', []),
+        "upcoming_planned_calendar": context['upcoming_calendar'],
+        "season_plan": context.get('season_plan'),
+        "overreach_events_last_4_weeks": context.get('overreach_events', []),
+    }, indent=2)
+    text_summary = context.get('last_14_days_text_summary', '')
+    return system_text, f"ATHLETE CONTEXT:\n{context_str}\n\n{text_summary}"
+
+
 def query_gemini(api_key, user_message, context, history_messages=None, model=None):
     """
     Calls Gemini API with automatic model failover cascade to ensure zero-downtime
@@ -818,32 +1077,7 @@ def query_gemini(api_key, user_message, context, history_messages=None, model=No
         if m not in models_to_try:
             models_to_try.append(m)
 
-    # Build context string
-    system_text = SYSTEM_INSTRUCTION.format(
-        today=context['today'],
-        day_of_week=context['day_of_week'],
-        current_acb=context.get('current_acute_recovery_balance', 0),
-        acb_status=context.get('acute_recovery_status', 'Unknown'),
-        days_since_rest=context.get('days_without_true_rest', 0)
-    )
-    
-    context_str = json.dumps({
-        "today": f"{context['today']} ({context['day_of_week']})",
-        "current_acute_recovery_balance": context.get('current_acute_recovery_balance', 0),
-        "acute_recovery_status": context.get('acute_recovery_status', 'Unknown'),
-        "days_without_true_rest": context.get('days_without_true_rest', 0),
-        "athlete_settings": context['athlete_settings'],
-        "persistent_rules_and_memory": [m['content'] for m in context['active_memories']],
-        "active_phases": context['phases'],
-        "upcoming_target_races": context.get('upcoming_target_races', context.get('target_races', [])),
-        "last_completed_race": context.get('last_completed_race'),
-        "completed_training_and_tss_last_14_days": context.get('last_14_days_training', []),
-        "recent_14_day_workload_summary": context.get('last_14_days_summary', {}),
-        "prior_activities_days_15_to_28": context.get('prior_activities_days_15_to_28', []),
-        "upcoming_planned_calendar": context['upcoming_calendar']
-    }, indent=2)
-
-    text_summary = context.get('last_14_days_text_summary', '')
+    system_text, context_msg = _build_prompt(context)
 
     # Build conversation contents
     contents = []
@@ -851,11 +1085,11 @@ def query_gemini(api_key, user_message, context, history_messages=None, model=No
     # System / Context introduction as first turn
     contents.append({
         "role": "user",
-        "parts": [{"text": f"SYSTEM & ATHLETE CONTEXT:\n{context_str}\n\n{text_summary}\n\nPlease acknowledge and wait for instructions."}]
+        "parts": [{"text": f"{context_msg}\n\nPlease acknowledge and wait for instructions."}]
     })
     contents.append({
         "role": "model",
-        "parts": [{"text": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your active phases, recent completed Strava rides, upcoming plan, and all persistent rules. How can I help you optimize your training today?"}]
+        "parts": [{"text": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your feedback, and the upcoming plan. How are you feeling?"}]
     })
     
     # Clean history so turns alternate strictly: user -> model, each turn
@@ -927,7 +1161,10 @@ def query_gemini(api_key, user_message, context, history_messages=None, model=No
                                 new_memories = args.get('new_memory_items', [])
 
                     # Validate workouts
-                    validated_workouts, val_errors = validate_proposals(proposed_workouts, context['today'])
+                    validated_workouts, val_errors = validate_proposals(proposed_workouts, context['today'], context.get('ftp', 278.0), context.get('season_phases'))
+                    if val_errors:
+                        coach_text = (coach_text.strip() + "\n\n⚠️ The app held back part of this proposal because it didn't check out:\n- "
+                                      + "\n- ".join(val_errors)).strip()
                     
                     return {
                         'ok': True,
@@ -965,34 +1202,16 @@ def query_gemini(api_key, user_message, context, history_messages=None, model=No
 
 
 def query_claude(api_key, user_message, context, history_messages=None, model=None):
-    """Calls Anthropic Messages API with tool use for propose_plan_updates."""
+    """
+    Calls the Anthropic Messages API with the propose_plan_updates tool. When a
+    proposal fails validation (bad dates, or notes that don't build to the
+    stated duration), the errors go back to the model as a tool_result and it
+    retries, so arithmetic slips are fixed before the athlete sees them.
+    """
     target_model = model if model in CLAUDE_MODELS else CLAUDE_MODELS[0]
-
-    system_text = SYSTEM_INSTRUCTION.format(
-        today=context['today'],
-        day_of_week=context['day_of_week'],
-        current_acb=context.get('current_acute_recovery_balance', 0),
-        acb_status=context.get('acute_recovery_status', 'Unknown'),
-        days_since_rest=context.get('days_without_true_rest', 0)
-    )
-
-    context_str = json.dumps({
-        "today": f"{context['today']} ({context['day_of_week']})",
-        "current_acute_recovery_balance": context.get('current_acute_recovery_balance', 0),
-        "acute_recovery_status": context.get('acute_recovery_status', 'Unknown'),
-        "days_without_true_rest": context.get('days_without_true_rest', 0),
-        "athlete_settings": context['athlete_settings'],
-        "persistent_rules_and_memory": [m['content'] for m in context['active_memories']],
-        "active_phases": context['phases'],
-        "upcoming_target_races": context.get('upcoming_target_races', context.get('target_races', [])),
-        "last_completed_race": context.get('last_completed_race'),
-        "completed_training_and_tss_last_14_days": context.get('last_14_days_training', []),
-        "recent_14_day_workload_summary": context.get('last_14_days_summary', {}),
-        "prior_activities_days_15_to_28": context.get('prior_activities_days_15_to_28', []),
-        "upcoming_planned_calendar": context['upcoming_calendar']
-    }, indent=2)
-
-    text_summary = context.get('last_14_days_text_summary', '')
+    adaptive = target_model in CLAUDE_ADAPTIVE_MODELS
+    system_text, context_msg = _build_prompt(context)
+    ftp = context.get('ftp', 278.0)
 
     messages = []
     # Context primer turn with ephemeral cache control
@@ -1001,14 +1220,14 @@ def query_claude(api_key, user_message, context, history_messages=None, model=No
         "content": [
             {
                 "type": "text",
-                "text": f"SYSTEM & ATHLETE CONTEXT:\n{context_str}\n\n{text_summary}\n\nPlease acknowledge and wait for instructions.",
+                "text": f"{context_msg}\n\nPlease acknowledge and wait for instructions.",
                 "cache_control": {"type": "ephemeral"}
             }
         ]
     })
     messages.append({
         "role": "assistant",
-        "content": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your active phases, recent completed Strava rides, upcoming plan, and all persistent rules. How can I help you optimize your training today?"
+        "content": f"Understood. I have loaded your full training state as of {context['today']} ({context['day_of_week']}), your completed workload and day-by-day TSS for the last 14 days, your feedback, and the upcoming plan. How are you feeling?"
     })
 
     # Clean history so turns alternate strictly: user -> assistant, each turn
@@ -1024,11 +1243,9 @@ def query_claude(api_key, user_message, context, history_messages=None, model=No
         targets = ['plan', 'workout', 'calendar', 'schedule', 'block', 'month', 'week', 'quest', 'training', 'day', 'rest', 'session', 'ride', 'run']
         return any(a in m for a in actions) and any(t in m for t in targets)
 
-    force_tool = is_plan_update_intent(user_message)
-
     payload = {
         "model": target_model,
-        "max_tokens": 8192,
+        "max_tokens": 16000,
         "system": [
             {
                 "type": "text",
@@ -1037,47 +1254,75 @@ def query_claude(api_key, user_message, context, history_messages=None, model=No
             }
         ],
         "tools": CLAUDE_TOOLS,
-        "tool_choice": {"type": "tool", "name": "propose_plan_updates"} if force_tool else {"type": "auto"},
-        "messages": messages
     }
+    headers = {
+        "Content-Type": "application/json",
+        "x-api-key": api_key,
+        "anthropic-version": "2023-06-01"
+    }
+    if adaptive:
+        payload["output_config"] = {"effort": "high"}
+        payload["fallbacks"] = "default"
+        payload["tool_choice"] = {"type": "auto"}
+        headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
+    elif is_plan_update_intent(user_message):
+        payload["tool_choice"] = {"type": "tool", "name": "propose_plan_updates"}
+    else:
+        payload["tool_choice"] = {"type": "auto"}
 
-    req_data = json.dumps(payload).encode('utf-8')
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=req_data,
-        headers={
-            "Content-Type": "application/json",
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01"
-        },
-        method="POST"
-    )
+    def call():
+        req = urllib.request.Request(
+            "https://api.anthropic.com/v1/messages",
+            data=json.dumps(dict(payload, messages=messages)).encode('utf-8'),
+            headers=headers,
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=300) as response:
+            return json.loads(response.read().decode('utf-8'))
 
     try:
-        with urllib.request.urlopen(req, timeout=120) as response:
-            res_json = json.loads(response.read().decode('utf-8'))
-
         coach_text = ""
-        proposed_workouts = []
-        new_memories = []
+        validated_workouts, val_errors, new_memories = [], [], []
+        for attempt in range(MAX_PROPOSAL_RETRIES + 1):
+            res_json = call()
+            if res_json.get('stop_reason') == 'refusal':
+                return {'ok': False, 'error': 'Coach declined to answer that request.'}
 
-        for block in res_json.get('content', []):
-            if block.get('type') == 'text':
-                coach_text += block.get('text', '')
-            elif block.get('type') == 'tool_use' and block.get('name') == 'propose_plan_updates':
-                args = block.get('input', {})
-                if args.get('coach_response'):
-                    if coach_text.strip():
-                        coach_text = coach_text.strip() + "\n\n" + args['coach_response'].strip()
-                    else:
-                        coach_text = args['coach_response'].strip()
-                proposed_workouts = args.get('workout_updates', [])
-                new_memories = args.get('new_memory_items', [])
+            turn_text, tool_block = "", None
+            for block in res_json.get('content', []):
+                if block.get('type') == 'text':
+                    turn_text += block.get('text', '')
+                elif block.get('type') == 'tool_use' and block.get('name') == 'propose_plan_updates':
+                    tool_block = block
 
-        if not coach_text.strip():
-            coach_text = "I have proposed updates to your training plan below. Click 'Apply to Training Plan' to save them to your calendar."
+            if tool_block is None:
+                coach_text = turn_text
+                break
 
-        validated_workouts, val_errors = validate_proposals(proposed_workouts, context['today'])
+            args = tool_block.get('input', {})
+            coach_text = "\n\n".join(t.strip() for t in (turn_text, args.get('coach_response', '')) if t.strip())
+            new_memories = args.get('new_memory_items', []) or new_memories
+            validated_workouts, val_errors = validate_proposals(args.get('workout_updates', []), context['today'], ftp, context.get('season_phases'))
+            if not val_errors or attempt == MAX_PROPOSAL_RETRIES:
+                break
+            # Send the problems back and let the coach correct its own proposal.
+            messages.append({"role": "assistant", "content": res_json['content']})
+            messages.append({"role": "user", "content": [{
+                "type": "tool_result",
+                "tool_use_id": tool_block['id'],
+                "is_error": True,
+                "content": "The app rejected this proposal; nothing was shown to the athlete. "
+                           "Fix these problems and call propose_plan_updates again with the full corrected "
+                           "proposal and a coach_response written as if this were your first answer:\n- "
+                           + "\n- ".join(val_errors),
+            }]})
+
+        if val_errors:
+            coach_text = (coach_text.strip() + "\n\n⚠️ The app held back part of this proposal because it didn't check out:\n- "
+                          + "\n- ".join(val_errors)).strip()
+        if not coach_text.strip() and validated_workouts:
+            coach_text = "I've proposed updates to your plan below. Tap Apply to save them to your calendar."
+
         return {
             'ok': True,
             'model_used': target_model,

@@ -16,7 +16,7 @@
   --zone-optimal: rgba(187,247,208,0.4); --zone-risk: rgba(254,202,202,0.4);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: row; }
 
 /* Header */
 header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; gap: 24px; flex-shrink: 0; }
@@ -25,9 +25,126 @@ header { background: var(--surface); border-bottom: 1px solid var(--border); pad
 .stat { display: flex; flex-direction: column; align-items: center; min-width: 60px; }
 .stat-val { font-size: 18px; font-weight: 700; line-height: 1; }
 .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+/* Left nav */
+.sidenav { width: 172px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; }
+.sidenav .logo { padding: 2px 8px 14px; }
+.nav-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; font-size: 13px; color: var(--text); }
+.nav-item:hover { background: var(--bg); }
+.nav-item.active { background: #eff6ff; color: var(--accent); font-weight: 600; }
+.nav-item:disabled { opacity: 0.6; cursor: default; }
+.nav-ico { width: 18px; text-align: center; flex-shrink: 0; }
 .hdr-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.nav-spacer { flex: 1; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* Long-term view */
+.long-view { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.lt-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.lt-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.lt-head h2 { font-size: 15px; }
+.lt-sub { font-size: 12px; color: var(--muted); }
+.lt-job { margin-left: auto; font-size: 12px; color: var(--muted); }
+.lt-job.err { color: #b91c1c; }
+.lt-badge { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; }
+.lt-badge.draft { background: #fef3c7; color: #b45309; }
+.lt-badge.active { background: #dcfce7; color: #15803d; }
+.lt-event { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.lt-event:last-child { border-bottom: none; }
+.lt-event .when { width: 150px; color: var(--muted); font-size: 12px; flex-shrink: 0; }
+.lt-event .prio { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #e0e7ff; color: #3730a3; }
+.lt-event .prio.A { background: #fee2e2; color: #b91c1c; }
+.lt-event .flagged { color: #b45309; font-size: 12px; }
+.lt-flag { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 8px; padding: 9px 12px; margin-top: 8px; font-size: 12.5px; line-height: 1.45; }
+.lt-flag .src { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #b45309; margin-right: 6px; }
+.lt-flag .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.lt-flag.kept { border-color: var(--border); background: var(--bg); color: var(--muted); padding: 6px 12px; }
+.lt-event .del { margin-left: auto; padding: 1px 7px; color: var(--muted); }
+.lt-empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
+.lt-add-open { margin-top: 10px; }
+.lt-add[hidden] { display: none; }
+.lt-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.lt-add input, .lt-add select { width: auto; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--surface); color: var(--text); }
+.lt-add input[name=name] { flex: 1; min-width: 160px; }
+.lt-add select[hidden], .lt-add input[hidden] { display: none; }
+.lt-error { color: #b91c1c; font-size: 12px; margin-top: 6px; min-height: 0; }
+.lt-chart { position: relative; height: 260px; margin: 4px 0 10px; }
+.lt-tip { position: absolute; transform: translateX(-50%); background: #1e293b; color: #fff; font-size: 11.5px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 5; }
+.lt-summary { font-size: 13px; line-height: 1.5; margin-bottom: 10px; }
+.lt-warn { font-size: 12px; background: #fef3c7; color: #92400e; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+.lt-phases { display: flex; gap: 6px; flex-wrap: wrap; }
+.lt-phase { border: 1px solid var(--border); border-left-width: 4px; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; background: var(--surface); }
+.lt-phase.sel { background: #eff6ff; }
+.lt-phase-detail { margin-top: 10px; font-size: 12.5px; line-height: 1.55; background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.lt-phase-detail .pat { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.lt-phase-detail .pat div { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px; font-size: 11px; text-align: center; }
+.lt-phase-detail .pat b { display: block; color: var(--muted); font-size: 10px; }
+.lt-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 12px; }
+.lt-actions textarea { flex: 1; min-width: 260px; min-height: 38px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 12px; }
+.lt-week { display: grid; grid-template-columns: 150px repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.lt-week-head { font-size: 12px; line-height: 1.45; }
+.lt-week-head b { display: block; font-size: 13px; }
+.lt-week-head .muted { color: var(--muted); }
+.lt-day { border: 1px solid var(--border); border-top: 3px solid var(--border); border-radius: 6px; padding: 5px 6px; font-size: 11px; cursor: pointer; min-height: 62px; overflow: hidden; }
+.lt-day:hover { background: var(--bg); }
+.lt-day .dn { color: var(--muted); font-size: 10px; }
+.lt-day .wn { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0; }
+.lt-day.rest { color: var(--muted); background: var(--bg); }
+.lt-day.today { outline: 2px solid #93c5fd; }
+.lt-day.done .wn::before { content: '✓ '; color: #16a34a; }
+.lt-week-note { grid-column: 2 / -1; font-size: 11px; color: var(--muted); margin-top: -2px; }
+.lt-week-note.err { color: #b91c1c; }
+/* Short-term view */
+.short-view { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.st-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.st-chart { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 6px; }
+.st-chart-title { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); margin-bottom: 4px; }
+.st-chart-title span { font-weight: 500; text-transform: none; letter-spacing: 0; display: flex; align-items: center; gap: 4px; }
+.st-chart-title i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-left: 6px; }
+.st-canvas { position: relative; height: 220px; }
+.carousel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.car-head { display: flex; justify-content: center; gap: 6px; }
+.car-head button { min-width: 36px; font-size: 13px; }
+.car-head button:disabled { opacity: 0.4; cursor: default; }
+.car-track { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.car-card { flex: 1 1 0; min-width: 0; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--surface); cursor: pointer; font-size: 12px; transition: opacity 0.15s, transform 0.15s; overflow: hidden; }
+.car-card:hover { border-color: #93c5fd; }
+.car-card.d1 { opacity: 0.95; }
+.car-card.d2 { opacity: 0.75; transform: scale(0.94); }
+.car-card.d3 { opacity: 0.55; transform: scale(0.88); }
+.car-card.empty { visibility: hidden; }
+.car-card.is-today:not(.focus) { border-color: #93c5fd; }
+.car-card.focus { flex: 0 0 36%; cursor: default; padding: 16px 18px; font-size: 13px; border-color: var(--accent); box-shadow: 0 6px 20px rgba(37,99,235,0.12); }
+.car-label { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--accent); }
+.car-label span { white-space: nowrap; color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.car-label.big { font-size: 12px; margin-bottom: 6px; }
+.car-edit { margin-left: auto; padding: 2px 10px; font-size: 11px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.car-name { font-weight: 600; margin: 4px 0 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.car-title { font-size: 17px; font-weight: 700; margin-bottom: 2px; }
+.car-meta { color: var(--muted); font-size: 12px; }
+.car-profile { display: flex; align-items: flex-end; gap: 1px; height: 54px; margin: 10px 0; }
+.car-profile.sm { height: 22px; margin: 6px 0 2px; }
+.car-profile div { border-radius: 2px 2px 0 0; min-width: 1px; }
+.car-pill { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.car-pill.ok { background: #dcfce7; color: #15803d; }
+.car-pill.warn { background: #fef3c7; color: #b45309; }
+.car-actions { display: flex; gap: 8px; margin: 4px 0 6px; }
+.car-push { flex: 1; padding: 8px; font-size: 13px; font-weight: 600; }
+.car-push.zwift { background: #fff7ed; border-color: #fdba74; color: #c2410c; }
+.car-push.garmin { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.car-push.sent { background: #f0fdf4; border-color: #86efac; color: #15803d; }
+.car-pacer { margin: 4px 0 6px; padding: 8px 10px; border-radius: 8px; background: #f5f3ff; color: #5b21b6; font-size: 12px; }
+.car-steps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.car-steps li { line-height: 1.4; }
+.car-steps .tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: #f1f5f9; color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.car-context { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.car-done { margin-top: 8px; line-height: 1.6; }
+.car-fb { margin-top: 8px; }
+.car-fb-btn { width: 100%; margin-top: 10px; padding: 7px; font-weight: 600; color: var(--accent); border-color: #bfdbfe; background: #eff6ff; }
+.settings-page { flex: 1; overflow-y: auto; padding: 20px 24px; }
+.settings-inner { max-width: 560px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; }
+.settings-inner h2 { margin-bottom: 14px; }
 button { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 12px; color: var(--text); white-space: nowrap; }
 button:hover { background: var(--bg); }
+button:disabled { opacity: 0.45; cursor: default; }
 .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .btn-primary:hover { background: #2563eb; }
 .btn-danger { color: #ef4444; border-color: #fca5a5; }
@@ -444,6 +561,17 @@ textarea { resize: vertical; min-height: 55px; }
 .btn-send:hover { background: #1d4ed8; }
 .btn-send:disabled { background: #94a3b8; cursor: not-allowed; }
 
+/* Training Rules modal */
+.rules-tabs { margin: 4px 0 12px; }
+.rules-help { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.rules-doc { width: 100%; min-height: 380px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); resize: vertical; box-sizing: border-box; }
+.rules-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+.rules-updated { font-size: 11px; color: var(--muted); }
+[hidden] { display: none !important; }
+
+.fb-coach-note { margin: 6px 0 10px; padding: 9px 11px; border-radius: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #7c2d12; font-size: 12.5px; line-height: 1.45; }
+.fb-coach-note b { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px; }
+
 /* Memory List */
 .mem-item { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; font-size: 12px; }
 .mem-cat { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
@@ -465,29 +593,80 @@ input[type=file] { display: none; }
 </head>
 <body>
 
-<header>
+<nav class="sidenav">
   <div class="logo">🚴 Training Plan</div>
-  <div class="stats">
-    <div class="stat"><div class="stat-val" id="s-ctl" style="color:var(--ctl-color)">—</div><div class="stat-lbl">Fitness</div></div>
-    <div class="stat"><div class="stat-val" id="s-atl" style="color:var(--atl-color)">—</div><div class="stat-lbl">Fatigue</div></div>
-    <div class="stat"><div class="stat-val" id="s-tsb">—</div><div class="stat-lbl">Form</div></div>
-    <div class="stat"><div class="stat-val" id="s-7d" style="color:var(--muted)">—</div><div class="stat-lbl">7-Day TSS</div></div>
-    <div class="stat"><div class="stat-val" id="s-range" style="color:var(--muted); font-size:11px;">—</div><div class="stat-lbl">Chart Range</div></div>
+  <button class="nav-item active" data-view="short" onclick="showView('short')"><span class="nav-ico">📍</span>Short-term</button>
+  <button class="nav-item" data-view="long" onclick="showView('long')"><span class="nav-ico">🗓</span>Long-term</button>
+  <button class="nav-item" data-view="plan" onclick="showView('plan')"><span class="nav-ico">📈</span>History</button>
+  <button class="nav-item" onclick="openMemoryModal()"><span class="nav-ico">📜</span>Training Rules</button>
+  <button class="nav-item" onclick="openWorkoutModal(todayStr())"><span class="nav-ico">＋</span>Add Workout</button>
+  <div class="nav-spacer"></div>
+  <button class="nav-item" data-view="settings" onclick="showView('settings')"><span class="nav-ico">⚙</span>Settings</button>
+</nav>
+<div class="main">
+  <header>
+    <div class="stats">
+      <div class="stat"><div class="stat-val" id="s-ctl" style="color:var(--ctl-color)">—</div><div class="stat-lbl">Fitness</div></div>
+      <div class="stat"><div class="stat-val" id="s-atl" style="color:var(--atl-color)">—</div><div class="stat-lbl">Fatigue</div></div>
+      <div class="stat"><div class="stat-val" id="s-tsb">—</div><div class="stat-lbl">Form</div></div>
+      <div class="stat"><div class="stat-val" id="s-7d" style="color:var(--muted)">—</div><div class="stat-lbl">7-Day TSS</div></div>
+      <div class="stat"><div class="stat-val" id="s-range" style="color:var(--muted); font-size:11px;">—</div><div class="stat-lbl">Chart Range</div></div>
+    </div>
+    <div class="hdr-actions">
+      <button class="btn-coach" onclick="openCoach()"><span>🧠</span> Coach Assistant</button>
+      <button id="syncStravaBtn" onclick="syncStrava(this)">↻ Sync Strava</button>
+    </div>
+  </header>
+<div class="short-view" id="viewShort">
+    <div class="st-charts">
+      <div class="st-chart"><div class="st-chart-title">Fitness &amp; Fatigue <span><i style="background:#38bdf8"></i>Fitness <i style="background:#a78bfa"></i>Fatigue <i style="background:rgba(100,116,139,0.45)"></i>TSS</span></div><div class="st-canvas"><canvas id="stFitness"></canvas></div></div>
+      <div class="st-chart"><div class="st-chart-title">Form</div><div class="st-canvas"><canvas id="stForm"></canvas></div></div>
+      <div class="st-chart"><div class="st-chart-title">Recovery Balance</div><div class="st-canvas"><canvas id="stACB"></canvas></div></div>
+    </div>
+    <div class="carousel">
+      <div class="car-head">
+        <button id="carPrev" onclick="stepFocus(-1)" aria-label="Previous day">‹</button>
+        <button id="carToday" onclick="focusDay(todayStr())">Today</button>
+        <button id="carNext" onclick="stepFocus(1)" aria-label="Next day">›</button>
+      </div>
+      <div class="car-track" id="carTrack"></div>
+    </div>
   </div>
-  <div class="hdr-actions">
-    <button id="btnToggleAllCharts" onclick="toggleAllCharts()">📊 Hide Charts</button>
-    <button class="btn-coach" onclick="openCoach()"><span>🧠</span> Coach Assistant</button>
-    <button onclick="window.location.href='/dashboard'">⚡ Acute Dashboard</button>
-    <button id="syncStravaBtn" onclick="syncStrava(this)">↻ Sync Strava</button>
-    <button onclick="exportJSON()">Export JSON</button>
-    <button onclick="document.getElementById('importFile').click()">Import JSON</button>
-    <input type="file" id="importFile" accept=".json" onchange="importJSON(event)">
-    <button onclick="openSettings()">⚙ Settings</button>
-    <button class="btn-primary" onclick="openWorkoutModal(todayStr())">+ Add Workout</button>
-  </div>
-</header>
+  <div class="long-view" id="viewLong" hidden>
+    <section class="lt-card">
+      <div class="lt-head"><h2>Important dates</h2><span class="lt-sub">Races and time away. The season is planned backward from your A race.</span></div>
+      <div id="ltEvents"></div>
+      <div id="ltFlags"></div>
+      <button class="lt-add-open" id="ltAddOpen" onclick="toggleEventForm(true)">+ Add date</button>
+      <form class="lt-add" id="ltEventForm" onsubmit="addSeasonEvent(event)" hidden>
+        <select name="kind" onchange="updateEventForm()">
+          <option value="race">🏁 Race</option>
+          <option value="away">✈️ Away (no riding)</option>
+          <option value="other">📌 Other</option>
+        </select>
+        <input name="name" placeholder="Name" required>
+        <input name="start_date" type="date" required title="Date (or first day)">
+        <input name="end_date" type="date" title="Last day (optional)">
+        <select name="priority" title="Race priority">
+          <option value="A">A race</option><option value="B">B race</option><option value="C">C race</option>
+        </select>
+        <button class="btn-primary" type="submit">+ Add</button>
+        <button type="button" title="Cancel" onclick="toggleEventForm(false)">✕</button>
+      </form>
+      <p class="lt-error" id="ltEventError"></p>
+    </section>
 
-<div class="app">
+    <section class="lt-card">
+      <div class="lt-head"><h2>Season</h2><span id="ltPlanBadge"></span><span class="lt-job" id="ltJob"></span></div>
+      <div id="ltSeason"></div>
+    </section>
+
+    <section class="lt-card">
+      <div class="lt-head"><h2>Next 4 weeks</h2><span class="lt-sub">A new week is added as each one ends.</span></div>
+      <div id="ltGrid"></div>
+    </section>
+  </div>
+<div class="app" id="viewPlan" hidden>
   <!-- Fitness / Fatigue chart — full width -->
   <div class="chart-card" id="cardFitness">
     <div class="chart-header" onclick="toggleChartCard('fitness')">
@@ -573,6 +752,89 @@ input[type=file] { display: none; }
     </div>
   </div>
 </div>
+  <div class="settings-page" id="viewSettings" hidden>
+    <div class="settings-inner">
+      <h2>Settings</h2>
+    <div class="sxn">
+      <h3>Athlete</h3>
+      <div class="frow">
+        <div class="fg"><label>FTP (watts)</label><input type="number" id="sFtp" placeholder="250"></div>
+        <div class="fg"><label>LTHR (bpm)</label><input type="number" id="sLthr" placeholder="160"></div>
+      </div>
+      <div class="frow">
+        <div class="fg"><label>Weight (lbs)</label><input type="number" id="sWeightLbs" placeholder="150"></div>
+      </div>
+    </div>
+    <div class="sxn">
+      <h3>Model</h3>
+      <div class="frow">
+        <div class="fg"><label>CTL Decay (days)</label><input type="number" id="sCtlD" placeholder="42"></div>
+        <div class="fg"><label>ATL Decay (days)</label><input type="number" id="sAtlD" placeholder="7"></div>
+      </div>
+      <div class="frow">
+        <div class="fg"><label>Starting CTL</label><input type="number" id="sCtl0" placeholder="0"></div>
+        <div class="fg"><label>Starting ATL</label><input type="number" id="sAtl0" placeholder="0"></div>
+      </div>
+      <div class="fg"><label>Model Start Date (leave blank to auto-detect)</label><input type="date" id="sStart"></div>
+    </div>
+    <div class="sxn">
+      <h3>Virtual Coach</h3>
+      <div class="fg">
+        <label>Model</label>
+        <select id="sCoachModel" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);color:var(--text);">
+          <optgroup label="Claude (Anthropic)">
+            <option value="claude-opus-5-5">Claude Opus 5.5 (recommended)</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-sonnet-4-6">Claude Sonnet 4.6</option>
+            <option value="claude-opus-5">Claude Opus 5</option>
+            <option value="claude-fable-5">Claude Fable 5</option>
+            <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5</option>
+          </optgroup>
+          <optgroup label="Gemini (Google)">
+            <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
+            <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+            <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="fg">
+        <label>Claude API Key (Anthropic)</label>
+        <input type="password" id="sClaudeKey" placeholder="sk-ant-...">
+        <p style="font-size:11px;color:var(--muted);margin-top:4px;">Required for Claude models. Get one at <a href="https://console.anthropic.com" target="_blank" style="color:#3b82f6;">console.anthropic.com</a>. Can also be set via <code>ANTHROPIC_API_KEY</code> env var.</p>
+      </div>
+      <div class="fg">
+        <label>Gemini API Key (Google)</label>
+        <input type="password" id="sGeminiKey" placeholder="AIzaSy...">
+        <p style="font-size:11px;color:var(--muted);margin-top:4px;">Required for Gemini models. Can also be set via <code>GEMINI_API_KEY</code> env var.</p>
+      </div>
+    </div>
+    <div class="sxn">
+      <h3>Bulk Import (CSV)</h3>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">Paste CSV to bulk-import <strong>planned</strong> workouts: <code>date,tss,name</code> &nbsp; date = YYYY-MM-DD</p>
+      <textarea class="csv-area" id="csvInput" placeholder="2026-04-01,80,Endurance ride&#10;2026-04-03,120,Threshold intervals&#10;2026-04-05,50,Recovery"></textarea>
+      <button style="margin-top:6px;width:100%;" onclick="importCSV()">Import CSV</button>
+    </div>
+
+    <div class="sxn">
+      <h3>Data</h3>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">Back up or restore planned workouts and settings as a JSON file.</p>
+      <div style="display:flex;gap:6px;">
+        <button onclick="exportJSON()">Export JSON</button>
+        <button onclick="document.getElementById('importFile').click()">Import JSON</button>
+        <input type="file" id="importFile" accept=".json" onchange="importJSON(event)">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-danger" onclick="if(confirm('Clear all planned workouts? (Completed Strava history is not affected)')){persistImport({planned:{},settings:state.settings}).then(()=>{state.planned={};refresh();closeSettings();})}">Clear Planned Workouts</button>
+      <div class="right">
+        <button onclick="closeSettings()">Done</button>
+        <button class="btn-primary" onclick="saveSettings()">Save</button>
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
 
 <!-- Workout Modal -->
 <div class="overlay hidden" id="wModal">
@@ -615,77 +877,6 @@ input[type=file] { display: none; }
   </div>
 </div>
 
-<!-- Settings Modal -->
-<div class="overlay hidden" id="sModal">
-  <div class="modal">
-    <h2>Settings</h2>
-    <div class="sxn">
-      <h3>Athlete</h3>
-      <div class="frow">
-        <div class="fg"><label>FTP (watts)</label><input type="number" id="sFtp" placeholder="250"></div>
-        <div class="fg"><label>LTHR (bpm)</label><input type="number" id="sLthr" placeholder="160"></div>
-      </div>
-      <div class="frow">
-        <div class="fg"><label>Weight (lbs)</label><input type="number" id="sWeightLbs" placeholder="150"></div>
-      </div>
-    </div>
-    <div class="sxn">
-      <h3>Model</h3>
-      <div class="frow">
-        <div class="fg"><label>CTL Decay (days)</label><input type="number" id="sCtlD" placeholder="42"></div>
-        <div class="fg"><label>ATL Decay (days)</label><input type="number" id="sAtlD" placeholder="7"></div>
-      </div>
-      <div class="frow">
-        <div class="fg"><label>Starting CTL</label><input type="number" id="sCtl0" placeholder="0"></div>
-        <div class="fg"><label>Starting ATL</label><input type="number" id="sAtl0" placeholder="0"></div>
-      </div>
-      <div class="fg"><label>Model Start Date (leave blank to auto-detect)</label><input type="date" id="sStart"></div>
-    </div>
-    <div class="sxn">
-      <h3>Virtual Coach</h3>
-      <div class="fg">
-        <label>Model</label>
-        <select id="sCoachModel" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);color:var(--text);">
-          <optgroup label="Claude (Anthropic)">
-            <option value="claude-sonnet-4-6">Claude Sonnet 4.6 (recommended)</option>
-            <option value="claude-opus-5">Claude Opus 5</option>
-            <option value="claude-fable-5">Claude Fable 5</option>
-            <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5</option>
-          </optgroup>
-          <optgroup label="Gemini (Google)">
-            <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
-            <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
-            <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
-            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-          </optgroup>
-        </select>
-      </div>
-      <div class="fg">
-        <label>Claude API Key (Anthropic)</label>
-        <input type="password" id="sClaudeKey" placeholder="sk-ant-...">
-        <p style="font-size:11px;color:var(--muted);margin-top:4px;">Required for Claude models. Get one at <a href="https://console.anthropic.com" target="_blank" style="color:#3b82f6;">console.anthropic.com</a>. Can also be set via <code>ANTHROPIC_API_KEY</code> env var.</p>
-      </div>
-      <div class="fg">
-        <label>Gemini API Key (Google)</label>
-        <input type="password" id="sGeminiKey" placeholder="AIzaSy...">
-        <p style="font-size:11px;color:var(--muted);margin-top:4px;">Required for Gemini models. Can also be set via <code>GEMINI_API_KEY</code> env var.</p>
-      </div>
-    </div>
-    <div class="sxn">
-      <h3>Bulk Import (CSV)</h3>
-      <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">Paste CSV to bulk-import <strong>planned</strong> workouts: <code>date,tss,name</code> &nbsp; date = YYYY-MM-DD</p>
-      <textarea class="csv-area" id="csvInput" placeholder="2026-04-01,80,Endurance ride&#10;2026-04-03,120,Threshold intervals&#10;2026-04-05,50,Recovery"></textarea>
-      <button style="margin-top:6px;width:100%;" onclick="importCSV()">Import CSV</button>
-    </div>
-    <div class="modal-foot">
-      <button class="btn-danger" onclick="if(confirm('Clear all planned workouts? (Completed Strava history is not affected)')){persistImport({planned:{},settings:state.settings}).then(()=>{state.planned={};refresh();closeSettings();})}">Clear Planned Workouts</button>
-      <div class="right">
-        <button onclick="closeSettings()">Cancel</button>
-        <button class="btn-primary" onclick="saveSettings()">Save</button>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- Coach Assistant Backdrop & Drawer -->
 <div class="coach-backdrop" id="coachBackdrop" onclick="closeCoach()"></div>
@@ -696,7 +887,7 @@ input[type=file] { display: none; }
       <span class="coach-hdr-badge" id="coachStatusBadge">Ready</span>
     </div>
     <div class="coach-hdr-actions">
-      <button onclick="openMemoryModal()" title="View & Edit Persistent Rules">📜 Rules &amp; Memory</button>
+      <button onclick="openMemoryModal()" title="Athlete profile, coaching method, and coach notes">📜 Training Rules</button>
       <button onclick="clearCoachChat()" title="Clear Chat History">🗑 Clear</button>
       <button onclick="closeCoach()" style="font-weight:700;">✕</button>
     </div>
@@ -707,6 +898,8 @@ input[type=file] { display: none; }
     <div style="font-size:10px;color:var(--muted);">
       <select id="coachModelPicker" title="Switch model" style="font-size:10px;border:1px solid var(--border);border-radius:4px;padding:1px 4px;background:var(--surface);color:var(--muted);cursor:pointer;" onchange="coachState.model=this.value;document.getElementById('sCoachModel').value=this.value;">
         <optgroup label="Claude">
+          <option value="claude-opus-5-5">Opus 5.5</option>
+          <option value="claude-sonnet-5-5">Sonnet 5.5</option>
           <option value="claude-sonnet-4-6">Sonnet 4.6</option>
           <option value="claude-opus-5">Opus 5</option>
           <option value="claude-fable-5">Fable 5</option>
@@ -727,10 +920,10 @@ input[type=file] { display: none; }
   </div>
 
   <div class="coach-chips">
-    <button class="chip-btn" onclick="sendPrompt('I am feeling sick / exhausted today. Please adjust my workouts.')">🤒 Sick / Fatigued today</button>
-    <button class="chip-btn" onclick="sendPrompt('Analyze my last 2 weeks of training compliance and PMC trend.')">📊 Analyze PMC trend</button>
-    <button class="chip-btn" onclick="sendPrompt('Optimize this upcoming week for my target race.')">🏁 Optimize for next race</button>
-    <button class="chip-btn" onclick="sendPrompt('Shift Tuesday workout to Thursday and keep Mon/Wed rest.')">🔄 Reschedule quality day</button>
+    <button class="chip-btn" onclick="sendPrompt('I am feeling sick / exhausted today. Please adjust my workouts.')">🤒 Sick / fatigued</button>
+    <button class="chip-btn" onclick="sendPrompt('My legs feel heavy today. Should I change today\'s workout?')">🦵 Heavy legs</button>
+    <button class="chip-btn" onclick="sendPrompt('I am short on time today. What should I ride instead?')">⏱ Short on time</button>
+    <button class="chip-btn" onclick="sendPrompt('How is my training going over the last two weeks?')">📊 How am I doing?</button>
   </div>
 
   <div class="coach-input-wrap">
@@ -739,35 +932,36 @@ input[type=file] { display: none; }
   </div>
 </div>
 
-<!-- Coach Memory Modal -->
+<!-- Training Rules Modal: athlete profile, coaching method, coach notes -->
 <div class="overlay hidden" id="memModal">
-  <div class="modal" style="width: 520px;">
-    <h2>Coach Persistent Rules &amp; Memory</h2>
-    <p style="font-size:12px;color:var(--muted);margin-bottom:14px;">These rules and observations are permanently remembered by your Coach and injected into every session.</p>
-    
-    <div id="memList" style="max-height: 280px; overflow-y: auto; margin-bottom: 16px;">
-      <!-- Memory items rendered here -->
+  <div class="modal" style="width: 760px;">
+    <h2>Training Rules</h2>
+    <div class="tabs rules-tabs">
+      <button class="tab-btn active" data-rules-tab="athlete_profile" onclick="switchRulesTab('athlete_profile')">Athlete Profile</button>
+      <button class="tab-btn" data-rules-tab="coaching_method" onclick="switchRulesTab('coaching_method')">Coaching Method</button>
+      <button class="tab-btn" data-rules-tab="notes" onclick="switchRulesTab('notes')">Coach Notes</button>
     </div>
 
-    <div class="sxn" style="border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 8px;">
-      <h3>Add New Rule / Memory</h3>
-      <div class="frow" style="margin-bottom: 8px;">
-        <div class="fg" style="margin-bottom:0;">
-          <label>Category</label>
-          <select id="newMemCat">
-            <option value="rule">Schedule Rule</option>
-            <option value="goal">Race Goal</option>
-            <option value="injury">Injury / Health Note</option>
-            <option value="observation">Observation / Feel</option>
-            <option value="preference">Athlete Preference</option>
-          </select>
-        </div>
-      </div>
+    <div class="rules-pane" data-rules-pane="athlete_profile">
+      <p class="rules-help">Facts about you: body, equipment, time available, events, and preferences. The coach treats these as binding. Leave coaching decisions like rest days and workout order to the coach.</p>
+      <textarea class="rules-doc" id="doc_athlete_profile" spellcheck="true"></textarea>
+      <div class="rules-foot"><span class="rules-updated" id="docUpdated_athlete_profile"></span><button class="btn-primary" onclick="saveTrainingDoc('athlete_profile')">Save Profile</button></div>
+    </div>
+
+    <div class="rules-pane" data-rules-pane="coaching_method" hidden>
+      <p class="rules-help">How the coach makes decisions: hard and easy days, rest, reacting to your feedback, and how workouts are built. Every coach conversation follows it.</p>
+      <textarea class="rules-doc" id="doc_coaching_method" spellcheck="true"></textarea>
+      <div class="rules-foot"><span class="rules-updated" id="docUpdated_coaching_method"></span><button class="btn-primary" onclick="saveTrainingDoc('coaching_method')">Save Method</button></div>
+    </div>
+
+    <div class="rules-pane" data-rules-pane="notes" hidden>
+      <p class="rules-help">Observations the coach has saved from your conversations. Uncheck one to stop the coach from using it.</p>
+      <div id="memList" style="max-height: 340px; overflow-y: auto; margin-bottom: 12px;"></div>
       <div class="fg" style="margin-bottom:8px;">
-        <label>Rule / Note</label>
-        <textarea id="newMemContent" placeholder="e.g. Always schedule 60min easy recovery after Sunday races..." style="min-height: 45px;"></textarea>
+        <label>Add a note</label>
+        <textarea id="newMemContent" placeholder="e.g. Traveling Jan 8–12 with no bike" style="min-height: 45px;"></textarea>
       </div>
-      <button class="btn-primary" style="width: 100%;" onclick="addCoachMemory()">+ Add Rule to Memory</button>
+      <button class="btn-primary" style="width: 100%;" onclick="addCoachMemory()">+ Add Note</button>
     </div>
 
     <div class="modal-foot">
@@ -785,6 +979,7 @@ input[type=file] { display: none; }
     <h2>How hard was it?</h2>
     <p id="fbSubtitle" style="font-size:12px;color:var(--muted);margin-bottom:6px;"></p>
     <div id="fbScore" class="fb-score"></div>
+    <div class="fb-coach-note" id="fbCoachNote" hidden></div>
     <form id="fbForm" onsubmit="event.preventDefault(); saveFeedback()" onchange="updateFbSaveState()">
       <div class="fg"><label>Effort</label><div id="fbEffort" class="fb-efforts"></div></div>
       <div class="fg"><label>Legs at the start</label><div id="fbLegs" class="fb-chips"></div></div>
@@ -865,9 +1060,9 @@ async function persistImport(data) {
   await apiFetch('/import', { method: 'POST', body: JSON.stringify(data) });
 }
 async function syncStrava(btn) {
-  const orig = btn.textContent;
+  const orig = btn.innerHTML;
   btn.disabled = true;
-  btn.textContent = '↻ Syncing…';
+  btn.innerHTML = '↻ Syncing…';
   try {
     const res = await apiFetch('/sync-strava', { method: 'POST' });
     if (res.ok) {
@@ -881,7 +1076,7 @@ async function syncStrava(btn) {
     showBanner('Sync failed: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = orig;
+    btn.innerHTML = orig;
   }
 }
 
@@ -1124,14 +1319,6 @@ function updateChartCardUI(key, isCollapsed) {
   if (badge) badge.textContent = isCollapsed ? '▼ Expand' : '▲ Collapse';
 }
 
-function updateMasterToggleButton() {
-  const btn = document.getElementById('btnToggleAllCharts');
-  if (!btn) return;
-  const state = getChartCollapseState();
-  const allCollapsed = CHART_KEYS.every(k => !!state[k]);
-  btn.innerHTML = allCollapsed ? '📊 Show Charts' : '📊 Hide Charts';
-}
-
 function isPlannedFitnessVisible() {
   const val = localStorage.getItem('show_planned_fitness_v1');
   return val === null ? true : val === 'true';
@@ -1159,7 +1346,6 @@ function applySavedChartState() {
   for (const k of CHART_KEYS) {
     updateChartCardUI(k, !!state[k]);
   }
-  updateMasterToggleButton();
   const chk = document.getElementById('chkPlannedFitness');
   if (chk) chk.checked = isPlannedFitnessVisible();
 }
@@ -1169,25 +1355,6 @@ function toggleChartCard(key) {
   state[key] = !state[key];
   saveChartCollapseState(state);
   updateChartCardUI(key, state[key]);
-  updateMasterToggleButton();
-  renderCharts();
-  setTimeout(() => {
-    if (cFitness) cFitness.resize();
-    if (cForm) cForm.resize();
-    if (cACB) cACB.resize();
-  }, 250);
-}
-
-function toggleAllCharts() {
-  const state = getChartCollapseState();
-  const allCollapsed = CHART_KEYS.every(k => !!state[k]);
-  const newCollapsed = !allCollapsed;
-  for (const k of CHART_KEYS) {
-    state[k] = newCollapsed;
-    updateChartCardUI(k, newCollapsed);
-  }
-  saveChartCollapseState(state);
-  updateMasterToggleButton();
   renderCharts();
   setTimeout(() => {
     if (cFitness) cFitness.resize();
@@ -1841,7 +2008,7 @@ function buildWeekRows(tbody, weekStart, days, windowStart, windowEnd, pmcMap, t
         if (hasEffort && isNotRest && w.robopacer) {
           const rp = w.robopacer;
           const wkgText = rp.pacer_name ? `${rp.pacer_name} (${rp.pacer_wkg} w/kg)` : `~${rp.target_watts}W`;
-          zwiftBtn = `<span class="btn-robopacer" title="Single effort is ${Math.round(rp.duration_min)} min, longer than our 20-min ERG cutoff. Join ${rp.pacer_name || 'the matching'} RoboPacer group ride in Zwift Watopia instead of a locked ERG block.">🤖 ${wkgText}</span>`;
+          zwiftBtn = `<span class="btn-robopacer" title="${rp.outdoor ? `Outdoor ride. If you have to ride inside, join the ${rp.pacer_name || 'matching'} RoboPacer group ride in Zwift Watopia and use the indoor version in the notes.` : `Single effort is ${Math.round(rp.duration_min)} min, longer than our 20-min ERG cutoff. Join ${rp.pacer_name || 'the matching'} RoboPacer group ride in Zwift Watopia instead of a locked ERG block.`}">🤖 ${rp.outdoor ? 'Indoor: ' : ''}${wkgText}</span>`;
         } else if (hasEffort && isNotRest) {
           const raceUrl = getEcroRaceUrl(d, w);
           const zwiftSent = getZwiftSentMap()[d];
@@ -2007,8 +2174,10 @@ function openWorkoutModal(ds) {
     if (isFuture && hasEffort && isNotRest && rp) {
       const wkgText = rp.pacer_name ? `${rp.pacer_name} (${rp.pacer_wkg} w/kg)` : `~${rp.target_watts}W`;
       roboBtn.style.display = 'inline-flex';
-      roboBtn.textContent = `🤖 ${wkgText}`;
-      roboBtn.title = `Single effort is ${Math.round(rp.duration_min)} min, longer than our 20-min ERG cutoff. Join ${rp.pacer_name || 'the matching'} RoboPacer group ride in Zwift Watopia instead of a locked ERG block.`;
+      roboBtn.textContent = `🤖 ${rp.outdoor ? 'Indoor: ' : ''}${wkgText}`;
+      roboBtn.title = rp.outdoor
+        ? `Outdoor ride. If you have to ride inside, join the ${rp.pacer_name || 'matching'} RoboPacer group ride in Zwift Watopia and use the indoor version in the notes.`
+        : `Single effort is ${Math.round(rp.duration_min)} min, longer than our 20-min ERG cutoff. Join ${rp.pacer_name || 'the matching'} RoboPacer group ride in Zwift Watopia instead of a locked ERG block.`;
     } else {
       roboBtn.style.display = 'none';
     }
@@ -2120,7 +2289,670 @@ function toggleZones() {
   document.getElementById('zToggle').textContent = open ? '▼ collapse' : '▶ expand';
 }
 
-// ─── Settings Modal ───────────────────────────────────────────────────────────
+// ─── Short-term view: 2 weeks back / 2 weeks ahead + day carousel ─────────────
+const ST_RANGE = 14;   // days either side of today
+let stFocus = null;
+let stFit = null, stForm = null, stAcb = null;
+
+const ST_AHEAD = 28;   // the carousel reaches the whole 4-week grid
+function stWindow() {
+  const t = todayStr();
+  return [addDays(t, -ST_RANGE), addDays(t, ST_AHEAD)];
+}
+function stChartWindow() {
+  const t = todayStr();
+  return [addDays(t, -ST_RANGE), addDays(t, ST_RANGE)];
+}
+
+function isShortVisible() {
+  return !document.getElementById('viewShort').hidden;
+}
+
+function renderShortTerm() {
+  if (!stFocus) stFocus = todayStr();
+  renderStCharts();
+  renderCarousel();
+}
+
+function focusDay(date) {
+  const [start, end] = stWindow();
+  if (date < start || date > end) return;
+  stFocus = date;
+  renderCarousel();
+  for (const ch of [stFit, stForm, stAcb]) {
+    if (!ch) continue;
+    Object.assign(ch.options.plugins.annotation.annotations.focusLine, { xMin: date, xMax: date });
+    ch.update('none');
+  }
+}
+
+function renderStCharts() {
+  const [start, end] = stChartWindow();
+  const today = todayStr();
+  const vis = computePMC().filter(d => d.date >= start && d.date <= end);
+  const labels = vis.map(d => d.date);
+  const todayIdx = vis.findIndex(d => d.date === today);
+  const future = ctx => ctx.p1DataIndex > todayIdx ? [6, 3] : [];
+
+  const annotations = extra => ({
+    todayLine: { type: 'line', xMin: today, xMax: today, borderColor: 'rgba(99,102,241,0.35)', borderWidth: 1.5, borderDash: [4, 3] },
+    focusLine: { type: 'line', xMin: stFocus, xMax: stFocus, borderColor: 'rgba(37,99,235,0.85)', borderWidth: 2 },
+    ...extra
+  });
+  const baseOptions = (yScales, extraAnnotations, tooltipLabel) => ({
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    onClick: (evt, _els, chart) => {
+      const hit = chart.getElementsAtEventForMode(evt, 'index', { intersect: false }, false);
+      if (hit.length) focusDay(vis[hit[0].index].date);
+    },
+    onHover: (evt, _els, chart) => { chart.canvas.style.cursor = 'pointer'; },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          title: ctx => fmtShort(vis[ctx[0].dataIndex].date),
+          label: tooltipLabel,
+          afterBody: ctx => {
+            const d = vis[ctx[0].dataIndex];
+            const name = state.completed[d.date]?.name || state.planned[d.date]?.name;
+            return name ? [name] : [];
+          }
+        }
+      },
+      annotation: { annotations: annotations(extraAnnotations) }
+    },
+    scales: {
+      x: {
+        type: 'time', min: start, max: end,
+        time: { unit: 'day', displayFormats: { day: 'MMM d' } },
+        grid: { color: '#f1f5f9' },
+        ticks: { maxTicksLimit: 8, font: { size: 10 } },
+        offset: true
+      },
+      ...yScales
+    }
+  });
+  const yAxis = (extra = {}) => ({ type: 'linear', position: 'left', grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } }, ...extra });
+  const numLabel = name => ctx => ctx.parsed.y == null ? null : `${ctx.dataset.label || name}: ${Math.round(ctx.parsed.y * 10) / 10}`;
+
+  // Fitness & fatigue, with daily TSS bars prominent: over 4 weeks the
+  // lines barely move, so planned vs actual load per day is the useful part.
+  const tssDone = vis.map(d => state.completed[d.date]?.tss > 0 ? state.completed[d.date].tss : null);
+  const tssPlan = vis.map(d => (d.date >= today && !state.completed[d.date] && state.planned[d.date]?.tss > 0) ? state.planned[d.date].tss : null);
+  if (stFit) stFit.destroy();
+  stFit = new Chart(document.getElementById('stFitness').getContext('2d'), {
+    data: {
+      labels,
+      datasets: [
+        { type: 'bar', label: 'TSS', data: tssDone, yAxisID: 'yTSS', backgroundColor: 'rgba(100,116,139,0.45)', borderRadius: 2, order: 10 },
+        { type: 'bar', label: 'Planned TSS', data: tssPlan, yAxisID: 'yTSS', backgroundColor: 'rgba(100,116,139,0.18)', borderColor: 'rgba(100,116,139,0.5)', borderWidth: 1, borderDash: [3, 2], borderRadius: 2, order: 10 },
+        { type: 'line', label: 'Fitness', data: vis.map(d => d.ctl), yAxisID: 'yPMC', borderColor: '#38bdf8', borderWidth: 2.5, pointRadius: 0, tension: 0.3, order: 1, segment: { borderDash: future } },
+        { type: 'line', label: 'Fatigue', data: vis.map(d => d.atl), yAxisID: 'yPMC', borderColor: '#a78bfa', borderWidth: 2.5, pointRadius: 0, tension: 0.3, order: 2, segment: { borderDash: future } }
+      ]
+    },
+    options: baseOptions({
+      yPMC: yAxis(),
+      yTSS: { type: 'linear', position: 'right', beginAtZero: true, grid: { display: false }, ticks: { font: { size: 10 } } }
+    }, {}, numLabel())
+  });
+
+  const tsb = vis.map(d => d.tsb);
+  const tsbMin = Math.min(-35, ...tsb) - 5, tsbMax = Math.max(15, ...tsb) + 5;
+  if (stForm) stForm.destroy();
+  stForm = new Chart(document.getElementById('stForm').getContext('2d'), {
+    data: { labels, datasets: [{
+      type: 'line', label: 'Form', data: tsb, borderWidth: 2.5, pointRadius: 0, tension: 0.3,
+      segment: {
+        borderColor: ctx => { const v = ctx.p1.parsed.y; return v > 5 ? '#38bdf8' : v > -5 ? '#94a3b8' : v > -30 ? '#22c55e' : '#ef4444'; },
+        borderDash: future
+      }
+    }] },
+    options: baseOptions({ y: yAxis({ min: tsbMin, max: tsbMax }) }, {
+      fresh:   { type: 'box', yMin: 5, yMax: tsbMax, backgroundColor: 'rgba(186,230,253,0.3)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' },
+      grey:    { type: 'box', yMin: -5, yMax: 5, backgroundColor: 'rgba(226,232,240,0.45)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' },
+      optimal: { type: 'box', yMin: -30, yMax: -5, backgroundColor: 'rgba(187,247,208,0.35)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' },
+      risk:    { type: 'box', yMin: tsbMin, yMax: -30, backgroundColor: 'rgba(254,202,202,0.35)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' }
+    }, numLabel('Form'))
+  });
+
+  const acb = vis.map(d => d.acb);
+  const acbMin = Math.min(-45, ...acb) - 5, acbMax = Math.max(15, ...acb) + 5;
+  if (stAcb) stAcb.destroy();
+  stAcb = new Chart(document.getElementById('stACB').getContext('2d'), {
+    data: { labels, datasets: [{
+      type: 'line', label: 'Recovery balance', data: acb, borderWidth: 2.5, pointRadius: 0, tension: 0.3,
+      fill: { target: 'origin', above: 'rgba(34,197,94,0.15)', below: 'rgba(239,68,68,0.22)' },
+      segment: {
+        borderColor: ctx => { const v = ctx.p1.parsed.y; return v >= 0 ? '#22c55e' : v > -25 ? '#eab308' : '#ef4444'; },
+        borderDash: future
+      }
+    }] },
+    options: baseOptions({ y: yAxis({ min: acbMin, max: acbMax }) }, {
+      zero:   { type: 'line', yMin: 0, yMax: 0, borderColor: 'rgba(34,197,94,0.8)', borderWidth: 1.5 },
+      yellow: { type: 'line', yMin: -25, yMax: -25, borderColor: 'rgba(234,179,8,0.6)', borderWidth: 1.2, borderDash: [4, 4] }
+    }, numLabel('Recovery balance'))
+  });
+}
+
+// Day cards. Same content as the phone's /today page, sized by distance from
+// the focused day.
+function isRestPlan(p) {
+  return !p || (!p.duration_minutes && !p.tss) || /\b(rest|off)\b/i.test(p.name || '');
+}
+
+function dayLabel(date) {
+  const diff = daysBetween(todayStr(), date);
+  if (diff === 0) return 'Today';
+  if (diff === -1) return 'Yesterday';
+  if (diff === 1) return 'Tomorrow';
+  return parseDate(date).toLocaleDateString('en-US', { weekday: 'long' });
+}
+
+function cardMeta(w) {
+  return [w.duration_minutes ? fmtDuration(w.duration_minutes) : '', w.tss ? `${Math.round(w.tss)} TSS` : ''].filter(Boolean).join(' · ');
+}
+
+function miniProfileHtml(profile, cls) {
+  if (!profile?.length) return '';
+  const scale = Math.max(1.3, ...profile.map(s => s.power_pct));
+  return `<div class="${cls}">${profile.map(s =>
+    `<div style="flex:${s.duration_sec} 0 0;height:${Math.round(s.power_pct / scale * 100)}%;background:${powerZoneColor(s.power_pct)}"></div>`
+  ).join('')}</div>`;
+}
+
+function cardStepsHtml(notes) {
+  const steps = [], context = [];
+  for (const part of (notes || '').split('|').map(s => s.trim()).filter(Boolean)) {
+    const m = part.match(/^\[([^\]]+)\]\s*(.*)$/);
+    const tag = m ? m[1] : '', text = m ? m[2] : part;
+    if (/^(context|note|tip|coach|meta)/i.test(tag)) context.push(text);
+    else steps.push(`<li>${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ''}${escapeHtml(text)}</li>`);
+  }
+  return (steps.length ? `<ul class="car-steps">${steps.join('')}</ul>` : '') +
+         (context.length ? `<p class="car-context">${escapeHtml(context.join(' '))}</p>` : '');
+}
+
+function effortText(fb) {
+  const e = FB_EFFORT.find(([n]) => n === fb.effort);
+  return `Effort ${fb.effort}/5${e ? ` · ${e[1]}` : ''}`;
+}
+
+function smallCardHtml(date, dist) {
+  const p = state.planned[date], c = state.completed[date], fb = state.feedback?.[date];
+  const today = todayStr();
+  const name = !isRestPlan(p) ? p.name : (c ? c.name : (p?.name || 'Rest'));
+  let status = '';
+  if (c) status = `<span class="car-pill ok">✓ ${Math.round(c.tss || 0)} TSS</span>`;
+  else if (date < today && !isRestPlan(p)) status = `<span class="car-pill warn">No ride</span>`;
+  return `<div class="car-card d${dist}${date === today ? ' is-today' : ''}" onclick="focusDay('${date}')" title="${escapeHtml(name)}">
+    <div class="car-label">${dayLabel(date)} <span>${parseDate(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span></div>
+    <div class="car-name">${escapeHtml(name)}</div>
+    ${!c && !isRestPlan(p) ? `<div class="car-meta">${cardMeta(p)}</div>${miniProfileHtml(p.profile, 'car-profile sm')}` : ''}
+    ${status}${fb ? `<div class="car-meta">${effortText(fb)}</div>` : ''}
+  </div>`;
+}
+
+function focusCardHtml(date) {
+  const p = state.planned[date], c = state.completed[date], fb = state.feedback?.[date];
+  const today = todayStr();
+  const label = `<div class="car-label big">${dayLabel(date)} <span>${parseDate(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+    <button class="car-edit" onclick="openWorkoutModal('${date}')">Edit</button></div>`;
+  let body = '';
+  if (isRestPlan(p)) {
+    body += `<div class="car-title">${escapeHtml(p?.name || (c ? '' : 'Nothing planned'))}</div>` +
+            (p?.notes ? `<p class="car-context">${escapeHtml(p.notes)}</p>` : '');
+  } else {
+    body += `<div class="car-title">${escapeHtml(p.name)}</div><div class="car-meta">${cardMeta(p)}</div>` +
+            miniProfileHtml(p.profile, 'car-profile');
+    if (!c && date >= today) {
+      // RoboPacer days are ridden free in Zwift (the server refuses an ERG
+      // push), but Garmin still gets the workout, as HR zones for Z2 blocks.
+      if (p.robopacer) {
+        body += `<div class="car-pacer">🤖 ${p.robopacer.outdoor ? 'Riding inside instead? ' : ''}Ride with RoboPacer <strong>${escapeHtml(p.robopacer.pacer_name || '')}</strong>` +
+                `${p.robopacer.pacer_wkg ? ` (${p.robopacer.pacer_wkg} w/kg)` : ''}${p.robopacer.outdoor ? ', using the indoor version below' : ' instead of ERG'}</div>`;
+      }
+      const zwiftSent = getZwiftSentMap()[date], garminSent = getGarminSentMap()[date];
+      body += `<div class="car-actions">` +
+        (p.robopacer ? '' : `<button class="car-push zwift${zwiftSent ? ' sent' : ''}" onclick="sendToZwift('${date}', this)">${zwiftSent ? '✓ In Zwift · re-send' : '🚴 Send to Zwift'}</button>`) +
+        `<button class="car-push garmin${garminSent ? ' sent' : ''}" onclick="sendToGarmin('${date}', this)">${garminSent ? '✓ On Garmin · re-send' : '⌚ Send to Garmin'}</button>` +
+        `</div>`;
+    }
+    if (!c) body += cardStepsHtml(p.notes);
+  }
+  if (c) {
+    const acts = state.completedList?.[date] || [];
+    body += `<div class="car-done"><span class="car-pill ok">✓ Done</span> ${acts.length > 1
+      ? acts.map(a => `${escapeHtml(a.name)} <span class="car-meta">${fmtDuration(a.duration_minutes)} · ${Math.round(a.tss)} TSS</span>`).join('<br>')
+      : `${escapeHtml(c.name)} <span class="car-meta">${cardMeta(c)}</span>`}</div>` +
+      renderComplianceLine(isRestPlan(p) ? null : p, c.compliance);
+    body += fb
+      ? `<div class="car-fb"><strong>${effortText(fb)}</strong>${fb.legs ? ` · legs ${escapeHtml(fb.legs)}` : ''}${fb.notes ? `<div class="car-context">“${escapeHtml(fb.notes)}”</div>` : ''}</div>`
+      : `<button class="car-fb-btn" onclick="openFeedbackModal('${date}')">How hard was it? Add feedback</button>`;
+  } else if (date < today && !isRestPlan(p)) {
+    body += `<div class="car-pill warn">No ride recorded</div><div class="car-context">Skipped, or Strava hasn't synced it yet.</div>`;
+  }
+  return `<div class="car-card focus${date === today ? ' is-today' : ''}">${label}${body}</div>`;
+}
+
+function renderCarousel() {
+  if (!stFocus) stFocus = todayStr();
+  const [start, end] = stWindow();
+  const cards = [];
+  for (let off = -3; off <= 3; off++) {
+    const d = addDays(stFocus, off);
+    if (d < start || d > end) cards.push(`<div class="car-card d${Math.abs(off)} empty"></div>`);
+    else cards.push(off === 0 ? focusCardHtml(d) : smallCardHtml(d, Math.abs(off)));
+  }
+  document.getElementById('carTrack').innerHTML = cards.join('');
+  document.getElementById('carPrev').disabled = stFocus <= start;
+  document.getElementById('carNext').disabled = stFocus >= end;
+  document.getElementById('carToday').disabled = stFocus === todayStr();
+}
+
+function stepFocus(delta) { focusDay(addDays(stFocus || todayStr(), delta)); }
+
+document.addEventListener('keydown', e => {
+  if (!isShortVisible() || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if ([...document.querySelectorAll('.overlay')].some(o => !o.classList.contains('hidden'))) return;
+  if (document.getElementById('coachDrawer').classList.contains('open')) return;
+  if (e.key === 'ArrowLeft') { stepFocus(-1); e.preventDefault(); }
+  if (e.key === 'ArrowRight') { stepFocus(1); e.preventDefault(); }
+});
+
+// ─── Long-term view: important dates → season phases → 4-week grid ───────────
+let seasonState = null;
+let seasonPoll = null;
+let ltSelectedPhase = null;
+let cSeason = null;
+let ltPlanSig = null;   // what the Season section was last drawn from
+
+const PHASE_COLORS = ['#38bdf8', '#22c55e', '#eab308', '#f97316', '#ef4444', '#a78bfa', '#14b8a6'];
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function phaseColor(i) { return PHASE_COLORS[i % PHASE_COLORS.length]; }
+function mondayOf(iso) { const d = parseDate(iso); return addDays(iso, -((d.getDay() + 6) % 7)); }
+function fmtMD(iso) { return parseDate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+
+// Rough type for grid colors; season.workout_type is the real classifier.
+function workoutKind(name) {
+  const n = (name || '').toLowerCase();
+  if (/\b(rest|off)\b/.test(n)) return 'rest';
+  if (n.includes('🏁') || /\brace\b/.test(n)) return 'race';
+  if (n.includes('vo2')) return 'vo2max';
+  if (/over[- /]?under/.test(n)) return 'over_under';
+  if (n.includes('threshold') || n.includes('ftp test')) return 'threshold';
+  if (n.includes('sweet spot')) return 'sweet_spot';
+  if (n.includes('tempo')) return 'tempo';
+  if (n.includes('recovery') || n.includes('flush')) return 'recovery';
+  return 'z2';
+}
+const KIND_COLOR = { rest: '#e2e8f0', race: '#ef4444', vo2max: '#f97316', over_under: '#eab308', threshold: '#eab308',
+                     sweet_spot: '#22c55e', tempo: '#22c55e', recovery: '#94a3b8', z2: '#38bdf8' };
+
+async function loadSeason() {
+  try {
+    seasonState = await apiFetch('/season');
+  } catch (e) {
+    return showToast(`✗ Couldn't load the season: ${escapeHtml(e.message)}`, 5000, 'error');
+  }
+  renderSeason();
+  const running = seasonState.job?.running;
+  if (running && !seasonPoll) {
+    seasonPoll = setInterval(async () => {
+      if (document.getElementById('viewLong').hidden) return;
+      const prev = seasonState.job;
+      seasonState = await apiFetch('/season');
+      if (!seasonState.job.running) {
+        clearInterval(seasonPoll); seasonPoll = null;
+        await loadState(); refresh();
+        if (seasonState.job.error) showToast(`✗ ${escapeHtml(seasonState.job.error)}`, 8000, 'error');
+        else if (openFlags().length) showToast(`⚠️ ${escapeHtml(seasonState.job.message)}`, 6000, 'error');
+        else if (prev?.kind === 'weeks') showToast('✨ New workouts added to your plan', 4000, 'success');
+      }
+      renderSeason();
+    }, 4000);
+  }
+}
+
+function renderSeason() {
+  if (!seasonState) return;
+  renderSeasonEvents();
+  renderSeasonPlan();
+  renderSeasonGrid();
+  updateEventForm();
+}
+
+function openFlags() { return (seasonState.flags || []).filter(f => !f.kept); }
+
+function renderSeasonEvents() {
+  const ev = seasonState.events;
+  const flaggedIds = new Set(openFlags().flatMap(f => f.event_ids));
+  const icon = { race: '🏁', away: '✈️', other: '📌' };
+  document.getElementById('ltEvents').innerHTML = ev.length ? ev.map(e => `
+    <div class="lt-event">
+      <span>${icon[e.kind] || '📌'}</span>
+      <span class="when">${fmtMD(e.start_date)}${e.end_date && e.end_date !== e.start_date ? ` – ${fmtMD(e.end_date)}` : ''}, ${parseDate(e.start_date).getFullYear()}</span>
+      <span>${escapeHtml(e.name)}</span>
+      ${e.kind === 'race' ? `<span class="prio ${e.priority}">${e.priority} race</span>` : ''}
+      ${e.kind === 'away' ? '<span class="lt-sub">no riding</span>' : ''}
+      ${flaggedIds.has(e.id) ? '<span class="flagged">⚠️ see below</span>' : ''}
+      <button class="del" title="Remove" onclick="deleteSeasonEvent(${e.id})">✕</button>
+    </div>`).join('')
+    : '<div class="lt-empty">No dates yet. Start with your A race: the race the season builds toward.</div>';
+
+  const flags = seasonState.flags || [];
+  document.getElementById('ltFlags').innerHTML = flags.map(f => f.kept
+    ? `<div class="lt-flag kept">Kept as is: ${escapeHtml(f.message)}</div>`
+    : `<div class="lt-flag"><span class="src">⚠️ ${f.source === 'coach' ? 'Coach' : 'Check'}</span>${escapeHtml(f.message)}
+        <div class="btns">${f.fixes.map((fx, i) => `<button class="btn-primary" onclick="resolveFlag('${f.key}', {fix: ${i}})">${escapeHtml(fx.label)}</button>`).join('')}
+          <button onclick="resolveFlag('${f.key}', {keep: true})">Keep as is</button></div></div>`).join('');
+}
+
+async function resolveFlag(key, how) {
+  const res = await fetch(API + '/season/flag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...how }) });
+  const data = await res.json();
+  if (!data.ok) showToast(`✗ ${escapeHtml(data.error)}`, 5000, 'error');
+  loadSeason();
+}
+
+function updateEventForm() {
+  const f = document.getElementById('ltEventForm');
+  if (!f) return;
+  const race = f.kind.value === 'race';
+  f.priority.hidden = !race;
+  f.end_date.hidden = race;
+  f.name.placeholder = race ? 'Race name' : f.kind.value === 'away' ? 'e.g. Vacation, ski trip' : 'Name';
+}
+
+function toggleEventForm(open) {
+  const f = document.getElementById('ltEventForm');
+  if (!open) { f.reset(); updateEventForm(); }
+  f.hidden = !open;
+  document.getElementById('ltAddOpen').hidden = open;
+  document.getElementById('ltEventError').textContent = '';
+  if (open) f.name.focus();
+}
+
+async function addSeasonEvent(e) {
+  e.preventDefault();
+  const f = e.target, err = document.getElementById('ltEventError');
+  const body = { kind: f.kind.value, name: f.name.value.trim(), start_date: f.start_date.value,
+                 end_date: f.kind.value === 'race' ? null : (f.end_date.value || null), priority: f.priority.value };
+  try {
+    const res = await fetch(API + '/season/event', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!data.ok) { err.textContent = data.error; return; }
+    toggleEventForm(false);
+    loadSeason();
+  } catch (ex) { err.textContent = ex.message; }
+}
+
+async function deleteSeasonEvent(id) {
+  await apiFetch(`/season/event/${id}`, { method: 'DELETE' });
+  loadSeason();
+}
+
+function renderJobStatus() {
+  const job = seasonState.job, el = document.getElementById('ltJob');
+  el.className = 'lt-job';
+  if (job.running) el.textContent = `⏳ ${job.message}`;
+  else if (job.error) { el.className = 'lt-job err'; el.innerHTML = `${escapeHtml(job.error)} <button onclick="retrySeasonJob('${job.kind}')">Try again</button>`; }
+  else el.textContent = '';
+}
+
+async function retrySeasonJob(kind) {
+  if (kind === 'draft') return draftSeason();
+  await apiFetch('/season/generate', { method: 'POST' });
+  loadSeason();
+}
+
+function renderSeasonPlan(force) {
+  const { plan, phases, events, job } = seasonState;
+  renderJobStatus();
+  // The page polls while the coach works; only redraw (and re-animate the
+  // chart, and wipe the notes box) when something shown here changed.
+  const sig = JSON.stringify([plan, phases, seasonState.weeks, events, openFlags().length, job.running, ltSelectedPhase, Object.keys(state.completed).length]);
+  if (!force && sig === ltPlanSig && document.getElementById('seasonChart')) return;
+  ltPlanSig = sig;
+  const badge = document.getElementById('ltPlanBadge');
+  badge.innerHTML = plan ? `<span class="lt-badge ${plan.status}">${plan.status === 'active' ? 'Active' : 'Draft'}</span>` : '';
+  const host = document.getElementById('ltSeason');
+  const hasA = events.some(e => e.kind === 'race' && e.priority === 'A' && e.start_date >= seasonState.today);
+  const busy = job.running;
+  const nOpen = openFlags().length;
+  const flagNote = nOpen ? `<p class="lt-warn">Fix or keep the ${nOpen} flagged date issue${nOpen > 1 ? 's' : ''} above before drafting.</p>` : '';
+  if (!plan) {
+    host.innerHTML = `<p class="lt-summary">${hasA
+      ? 'Ready to draft. The coach works backward from your A race and lays out the phases and a TSS target for every week.'
+      : 'Add your A race above, then the coach can draft your season.'}</p>
+      ${flagNote}
+      <div class="lt-actions">
+        <textarea id="ltDraftNotes" placeholder="Anything the coach should know for this season? (optional)"></textarea>
+        <button class="btn-primary" onclick="draftSeason()" ${!hasA || busy || nOpen ? 'disabled' : ''}>Draft season</button>
+      </div>`;
+    if (cSeason) { cSeason.destroy(); cSeason = null; }
+    return;
+  }
+  if (ltSelectedPhase == null || !phases[ltSelectedPhase]) {
+    const cur = phases.findIndex(p => p.start_date <= seasonState.today && seasonState.today <= p.end_date);
+    ltSelectedPhase = Math.max(0, cur);
+  }
+  const p = phases[ltSelectedPhase];
+  host.innerHTML = `
+    ${plan.dates_changed ? '<div class="lt-warn">Your important dates changed since this plan was drafted. Ask the coach to redraft so the phases fit them.</div>' : ''}
+    ${plan.summary ? `<p class="lt-summary">${escapeHtml(plan.summary)}</p>` : ''}
+    <div class="lt-chart"><canvas id="seasonChart"></canvas></div>
+    <div class="lt-phases">${phases.map((ph, i) => `
+      <div class="lt-phase${i === ltSelectedPhase ? ' sel' : ''}" style="border-left-color:${phaseColor(i)}" onclick="ltSelectedPhase=${i};renderSeasonPlan(true)">
+        <b>${escapeHtml(ph.name)}</b> · ${fmtMD(ph.start_date)} – ${fmtMD(ph.end_date)}</div>`).join('')}
+    </div>
+    ${p ? `<div class="lt-phase-detail">
+      <b>${escapeHtml(p.name)}</b>: ${escapeHtml(p.purpose)}<br>
+      Weekly TSS ${Math.round(p.weekly_tss_min)}–${Math.round(p.weekly_tss_max)} ·
+      Allowed: ${p.allowed_workouts.map(w => w.replace('_', ' ')).join(', ')}
+      ${p.notes ? `<div class="car-context">${escapeHtml(p.notes)}</div>` : ''}
+      <div class="pat">${p.weekly_pattern.map((d, i) => `<div><b>${DAY_NAMES[i]}</b>${escapeHtml(d)}</div>`).join('')}</div>
+    </div>` : ''}
+    ${flagNote}
+    <div class="lt-actions">
+      <textarea id="ltDraftNotes" placeholder="Ask the coach to change something about the season…"></textarea>
+      <button onclick="draftSeason()" ${busy || nOpen ? 'disabled' : ''}>${plan.status === 'draft' ? 'Redraft' : 'Ask coach to redraft'}</button>
+      ${plan.status === 'draft' ? `<button class="btn-primary" onclick="activateSeason()" ${busy ? 'disabled' : ''}>Use this plan</button>` : ''}
+    </div>`;
+  renderSeasonChart();
+}
+
+async function draftSeason() {
+  const notes = document.getElementById('ltDraftNotes')?.value || '';
+  const res = await fetch(API + '/season/draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ feedback: notes }) });
+  const data = await res.json();
+  if (!data.ok) return showToast(`✗ ${escapeHtml(data.error)}`, 5000, 'error');
+  loadSeason();
+}
+
+async function activateSeason() {
+  const first = addDays(mondayOf(todayStr()), 7);
+  if (!confirm(`Start this season? Planned workouts from ${fmtMD(first)} on are replaced, and the coach fills in the rest of this week plus the next ${seasonState.grid_weeks_ahead} weeks.`)) return;
+  await apiFetch('/season/activate', { method: 'POST' });
+  loadSeason();
+}
+
+function weeklyActual(weekStart) {
+  let t = 0;
+  for (let i = 0; i < 7; i++) t += state.completed[addDays(weekStart, i)]?.tss || 0;
+  return Math.round(t);
+}
+
+// This week counts what's done plus what's still planned.
+function weeklyPlanned(weekStart) {
+  const today = todayStr();
+  let t = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i);
+    t += d < today ? (state.completed[d]?.tss || 0) : (state.completed[d]?.tss || state.planned[d]?.tss || 0);
+  }
+  return Math.round(t);
+}
+
+function renderSeasonChart() {
+  const { phases, weeks, events, today } = seasonState;
+  if (!phases.length || !weeks.length) return;
+  const start = addDays(mondayOf(phases[0].start_date), -28);
+  const end = addDays(weeks[weeks.length - 1].week_start, 6);
+  const pmc = computePMC();
+  const nowPt = pmc.find(d => d.date === today) || { ctl: 0, atl: 0 };
+  const target = Object.fromEntries(weeks.map(w => [w.week_start, w]));
+
+  // Projected fitness: actual up to today, then planned workouts where they
+  // exist and the week's target spread evenly where they don't.
+  const ctlPts = [];
+  for (const d of pmc) if (d.date >= start && d.date <= today) ctlPts.push({ x: d.date, y: d.ctl });
+  let ctl = nowPt.ctl;
+  for (let d = addDays(today, 1); d <= end; d = addDays(d, 1)) {
+    const planned = state.planned[d];
+    const wk = target[mondayOf(d)];
+    const tss = planned ? (planned.tss || 0) : (wk ? wk.target_tss / 7 : 0);
+    ctl += (tss - ctl) / (state.settings.ctlDecay || 42);
+    ctlPts.push({ x: d, y: Math.round(ctl * 10) / 10 });
+  }
+  const weekStarts = [];
+  for (let w = mondayOf(start); w <= end; w = addDays(w, 7)) weekStarts.push(w);
+  const mid = w => addDays(w, 3);
+
+  const ann = {
+    today: { type: 'line', xMin: today, xMax: today, borderColor: 'rgba(99,102,241,0.5)', borderWidth: 1.5, borderDash: [4, 3] }
+  };
+  phases.forEach((p, i) => {
+    ann[`ph${i}`] = { type: 'box', xMin: p.start_date, xMax: addDays(p.end_date, 1), yScaleID: 'yTSS',
+      backgroundColor: phaseColor(i) + '1f', borderWidth: 0, drawTime: 'beforeDatasetsDraw',
+      label: { display: true, content: p.name, position: { x: 'start', y: 'start' }, color: phaseColor(i), font: { size: 11, weight: 'bold' } } };
+  });
+  // Important dates as dots along the top (names on hover; labels collided).
+  const tssTop = Math.ceil(Math.max(...weeks.map(w => w.target_tss), ...weekStarts.filter(w => w <= today).map(weeklyActual), 100) * 1.12 / 100) * 100;
+  const DOT_COLOR = { A: '#ef4444', B: '#f97316', C: '#eab308' };
+  events.forEach((e, i) => {
+    const last = e.end_date || e.start_date;
+    if (last < start || e.start_date > end) return;
+    const mid = e.kind === 'away' ? addDays(e.start_date, Math.floor(daysBetween(e.start_date, last) / 2)) : e.start_date;
+    const tip = `${{ race: '🏁', away: '✈️', other: '📌' }[e.kind] || '📌'} ${e.name}` +
+      `${e.kind === 'race' ? ` · ${e.priority} race` : ''} · ${fmtMD(e.start_date)}${last !== e.start_date ? ` – ${fmtMD(last)}` : ''}`;
+    if (e.kind === 'away') {
+      ann[`evb${i}`] = { type: 'box', xMin: e.start_date, xMax: addDays(last, 1), yScaleID: 'yTSS',
+        backgroundColor: 'rgba(100,116,139,0.16)', borderWidth: 0, drawTime: 'beforeDatasetsDraw' };
+    } else {
+      ann[`evl${i}`] = { type: 'line', xMin: e.start_date, xMax: e.start_date, yScaleID: 'yTSS',
+        borderColor: (DOT_COLOR[e.priority] || '#64748b') + '99', borderWidth: 1.5, borderDash: [3, 3] };
+    }
+    ann[`evp${i}`] = { type: 'point', xValue: mid, yValue: tssTop * 0.96, yScaleID: 'yTSS', radius: 6,
+      backgroundColor: e.kind === 'away' ? '#64748b' : (DOT_COLOR[e.priority] || '#64748b'), borderColor: '#fff', borderWidth: 2,
+      enter: ctx => showSeasonTip(tip, ctx.element.x, ctx.element.y), leave: () => showSeasonTip(null) };
+  });
+
+  if (cSeason) cSeason.destroy();
+  cSeason = new Chart(document.getElementById('seasonChart').getContext('2d'), {
+    data: { datasets: [
+      { type: 'bar', label: 'Weekly target', yAxisID: 'yTSS', order: 3, backgroundColor: 'rgba(37,99,235,0.12)', borderColor: 'rgba(37,99,235,0.45)', borderWidth: 1,
+        data: weeks.map(w => ({ x: mid(w.week_start), y: w.target_tss })), barPercentage: 0.9, categoryPercentage: 1, grouped: false },
+      { type: 'bar', label: 'Planned', yAxisID: 'yTSS', order: 2, backgroundColor: 'rgba(37,99,235,0.55)',
+        data: weeks.filter(w => addDays(w.week_start, 6) >= today && weeklyPlanned(w.week_start) > 0)
+                   .map(w => ({ x: mid(w.week_start), y: weeklyPlanned(w.week_start) })), barPercentage: 0.5, categoryPercentage: 1, grouped: false },
+      { type: 'bar', label: 'Actual', yAxisID: 'yTSS', order: 1, backgroundColor: 'rgba(100,116,139,0.75)',
+        data: weekStarts.filter(w => w <= today).map(w => ({ x: mid(w), y: weeklyActual(w) })), barPercentage: 0.3, categoryPercentage: 1, grouped: false },
+      { type: 'line', label: 'Fitness (projected)', yAxisID: 'yCTL', order: 1, data: ctlPts, borderColor: '#0ea5e9', borderWidth: 2.5, pointRadius: 0, tension: 0.3,
+        segment: { borderDash: ctx => ctx.p1.parsed.x > parseDate(today).getTime() ? [6, 3] : [] } }
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: { callbacks: {
+          title: ctx => { const x = ctx[0].raw.x; return ctx[0].dataset.type === 'bar' ? `Week of ${fmtMD(addDays(x, -3))}` : fmtShort(x); },
+          label: ctx => `${ctx.dataset.label}: ${Math.round(ctx.parsed.y)}`,
+          afterBody: ctx => { const w = target[addDays(ctx[0].raw.x, -3)]; return ctx[0].dataset.type === 'bar' && w ? [`${w.kind} · ${w.focus}`] : []; }
+        } },
+        annotation: { annotations: ann }
+      },
+      scales: {
+        x: { type: 'time', min: start, max: end, time: { unit: 'month', displayFormats: { month: 'MMM' } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+        yTSS: { position: 'left', beginAtZero: true, max: tssTop, title: { display: true, text: 'Weekly TSS', font: { size: 10 } }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } },
+        yCTL: { position: 'right', grid: { display: false }, title: { display: true, text: 'Fitness', font: { size: 10 } }, ticks: { font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+function showSeasonTip(text, x, y) {
+  const box = document.querySelector('#ltSeason .lt-chart');
+  let tip = box && box.querySelector('.lt-tip');
+  if (!box) return;
+  if (!tip) { tip = document.createElement('div'); tip.className = 'lt-tip'; box.appendChild(tip); }
+  tip.hidden = !text;
+  if (text) { tip.textContent = text; tip.style.left = `${x}px`; tip.style.top = `${y + 12}px`; }
+}
+
+function renderSeasonGrid() {
+  const today = todayStr();
+  const first = mondayOf(today);
+  const weeksByStart = Object.fromEntries((seasonState.weeks || []).map(w => [w.week_start, w]));
+  const job = seasonState.job;
+  const rows = [];
+  for (let k = 0; k <= seasonState.grid_weeks_ahead; k++) {
+    const ws = addDays(first, 7 * k);
+    const w = weeksByStart[ws];
+    let planned = 0;
+    const cells = [];
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i), p = state.planned[d], c = state.completed[d];
+      planned += p?.tss || 0;
+      const kind = workoutKind(p?.name);
+      const name = p?.name || (c ? c.name : '—');
+      cells.push(`<div class="lt-day${!p || kind === 'rest' ? ' rest' : ''}${d === today ? ' today' : ''}${c ? ' done' : ''}"
+          style="border-top-color:${KIND_COLOR[kind] || '#e2e8f0'}" onclick="ltOpenDay('${d}')" title="${escapeHtml(name)}">
+        <div class="dn">${DAY_NAMES[i]} ${parseDate(d).getDate()}</div>
+        <div class="wn">${escapeHtml(name)}</div>
+        <div class="dn">${c ? `${Math.round(c.tss || 0)} TSS done` : p?.tss ? `${Math.round(p.tss)} TSS` : ''}</div>
+      </div>`);
+    }
+    const generating = job.running && job.kind === 'weeks' && w && !w.generated_at;
+    const note = generating ? '<div class="lt-week-note">⏳ Coach is writing this week…</div>'
+      : w?.generation_note ? `<div class="lt-week-note${w.generation_note.startsWith('Not generated') ? ' err' : ''}">${escapeHtml(w.generation_note)}</div>` : '';
+    rows.push(`<div class="lt-week">
+      <div class="lt-week-head"><b>Week of ${fmtMD(ws)}</b>
+        ${w ? `<span class="muted">${escapeHtml(w.phase)}${w.kind !== 'normal' ? ` · ${w.kind}` : ''}</span><br>` : ''}
+        ${Math.round(planned)} TSS planned${w ? ` / ${Math.round(w.target_tss)} target` : ''}</div>
+      ${cells.join('')}${note}</div>`);
+  }
+  document.getElementById('ltGrid').innerHTML = rows.join('');
+}
+
+function ltOpenDay(date) {
+  showView('short');
+  focusDay(date);
+}
+
+// ─── Views (left nav) ──────────────────────────────────────────────────────────
+function showView(view) {
+  if (view === 'settings') return openSettings();
+  document.getElementById('viewSettings').hidden = true;
+  document.getElementById('viewShort').hidden = view !== 'short';
+  document.getElementById('viewLong').hidden = view !== 'long';
+  document.getElementById('viewPlan').hidden = view !== 'plan';
+  setActiveNav(view);
+  history.replaceState(null, '', view === 'short' ? location.pathname : `#${view === 'plan' ? 'history' : view}`);
+  if (view === 'short') renderShortTerm();
+  else if (view === 'long') loadSeason();
+  // Charts measured while hidden have no size; re-fit them now they're visible.
+  else for (const ch of [cFitness, cForm, cACB]) if (ch) ch.resize();
+}
+
+function setActiveNav(view) {
+  document.querySelectorAll('.nav-item[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+}
+
+// ─── Settings Page ────────────────────────────────────────────────────────────
 function openSettings() {
   const s = state.settings;
   document.getElementById('sFtp').value = s.ftp||250;
@@ -2133,13 +2965,18 @@ function openSettings() {
   document.getElementById('sStart').value = s.startDate||'';
   document.getElementById('sGeminiKey').value = s.gemini_api_key||'';
   document.getElementById('sClaudeKey').value = s.claude_api_key||'';
-  const savedModel = s.coach_model || 'claude-sonnet-4-6';
+  const savedModel = s.coach_model || 'claude-opus-5-5';
   document.getElementById('sCoachModel').value = savedModel;
   coachState.model = savedModel;
   document.getElementById('csvInput').value = '';
-  document.getElementById('sModal').classList.remove('hidden');
+  document.getElementById('viewPlan').hidden = true;
+  document.getElementById('viewShort').hidden = true;
+  document.getElementById('viewLong').hidden = true;
+  document.getElementById('viewSettings').hidden = false;
+  setActiveNav('settings');
+  history.replaceState(null, '', '#settings');
 }
-function closeSettings() { document.getElementById('sModal').classList.add('hidden'); }
+function closeSettings() { showView('short'); }
 async function saveSettings() {
   state.settings = {
     ftp: +document.getElementById('sFtp').value||250,
@@ -2160,7 +2997,7 @@ async function saveSettings() {
 
 // ─── Coach Assistant & AI Logic ───────────────────────────────────────────────
 let coachState = {
-  model: 'claude-sonnet-4-6',
+  model: 'claude-opus-5-5',
   hasKey: false,
   loading: false,
   messages: [],
@@ -2402,7 +3239,7 @@ async function sendCoachMessage() {
         created_at: new Date().toISOString()
       });
       if (res.new_memories && res.new_memories.length) {
-        showBanner(`Coach saved ${res.new_memories.length} new rule(s) to permanent memory!`, '#22c55e');
+        showBanner(`Coach saved ${res.new_memories.length} note(s).`, '#22c55e');
       }
     }
   } catch (err) {
@@ -2441,7 +3278,6 @@ async function applyProposal(msgId) {
       body: JSON.stringify({
         message_id: msg.id,
         proposed_workouts: updates,
-        new_memories: msg.new_memories || []
       })
     });
     if (res.ok) {
@@ -2473,10 +3309,14 @@ async function clearCoachChat() {
   renderCoachMessages();
 }
 
-// ─── Memory Manager ──────────────────────────────────────────────────────────
+// ─── Training Rules (profile, method, coach notes) ───────────────────────────
 async function openMemoryModal() {
-  const res = await apiFetch('/coach/memory');
-  coachState.memories = res.memories || [];
+  const [docsRes, memRes] = await Promise.all([apiFetch('/coach/docs'), apiFetch('/coach/memory')]);
+  for (const [key, doc] of Object.entries(docsRes.docs || {})) {
+    document.getElementById(`doc_${key}`).value = doc.content;
+    showDocUpdated(key, doc.updated_at);
+  }
+  coachState.memories = memRes.memories || [];
   renderMemoryList();
   document.getElementById('memModal').classList.remove('hidden');
 }
@@ -2485,10 +3325,30 @@ function closeMemoryModal() {
   document.getElementById('memModal').classList.add('hidden');
 }
 
+function switchRulesTab(tab) {
+  document.querySelectorAll('[data-rules-tab]').forEach(b => b.classList.toggle('active', b.dataset.rulesTab === tab));
+  document.querySelectorAll('[data-rules-pane]').forEach(p => { p.hidden = p.dataset.rulesPane !== tab; });
+}
+
+function showDocUpdated(key, iso) {
+  document.getElementById(`docUpdated_${key}`).textContent =
+    iso ? `Last saved ${new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
+}
+
+async function saveTrainingDoc(key) {
+  const res = await apiFetch('/coach/docs', {
+    method: 'POST',
+    body: JSON.stringify({ key, content: document.getElementById(`doc_${key}`).value })
+  });
+  if (!res.ok) return showBanner(`Couldn't save: ${res.error}`, '#ef4444');
+  showDocUpdated(key, res.docs[key].updated_at);
+  showBanner('Saved. The coach will use it from the next message.', '#22c55e');
+}
+
 function renderMemoryList() {
   const container = document.getElementById('memList');
   if (!coachState.memories.length) {
-    container.innerHTML = '<div style="color:var(--muted);font-size:12px;text-align:center;padding:20px;">No persistent rules found.</div>';
+    container.innerHTML = '<div style="color:var(--muted);font-size:12px;text-align:center;padding:20px;">No coach notes yet.</div>';
     return;
   }
   container.innerHTML = coachState.memories.map(m => `
@@ -2498,7 +3358,7 @@ function renderMemoryList() {
         <div style="margin-top:4px;color:var(--text);">${escapeHtml(m.content)}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
-        <input type="checkbox" ${m.active ? 'checked' : ''} onchange="toggleMemoryActive(${m.id}, this.checked)" title="Enable / Disable Rule">
+        <input type="checkbox" ${m.active ? 'checked' : ''} onchange="toggleMemoryActive(${m.id}, this.checked)" title="Use this note">
         <button class="btn-danger" style="padding:2px 6px;font-size:11px;" onclick="deleteCoachMemory(${m.id})">✕</button>
       </div>
     </div>
@@ -2516,19 +3376,18 @@ async function toggleMemoryActive(id, active) {
 }
 
 async function addCoachMemory() {
-  const cat = document.getElementById('newMemCat').value;
   const content = document.getElementById('newMemContent').value.trim();
-  if (!content) return alert('Please enter rule text.');
+  if (!content) return;
   await apiFetch('/coach/memory', {
     method: 'POST',
-    body: JSON.stringify({ category: cat, content })
+    body: JSON.stringify({ category: 'observation', content })
   });
   document.getElementById('newMemContent').value = '';
   await openMemoryModal();
 }
 
 async function deleteCoachMemory(id) {
-  if (!confirm('Delete this rule permanently?')) return;
+  if (!confirm('Delete this note permanently?')) return;
   await apiFetch(`/coach/memory/${id}`, { method: 'DELETE' });
   await openMemoryModal();
 }
@@ -2804,10 +3663,10 @@ async function sendModalWorkoutToGarmin() {
 }
 
 // ─── Main refresh ─────────────────────────────────────────────────────────────
-function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); }
+function refresh() { renderStats(); renderCharts(); renderWorkoutTable(); if (isShortVisible()) renderShortTerm(); if (!document.getElementById('viewLong').hidden) renderSeason(); }
 
 // Close modals on overlay click
-['wModal','sModal','memModal','fbModal'].forEach(id => {
+['wModal','memModal','fbModal'].forEach(id => {
   document.getElementById(id).addEventListener('click', e => {
     if (e.target.id === id) document.getElementById(id).classList.add('hidden');
   });
@@ -2876,6 +3735,9 @@ function openFeedbackModal(date) {
   const dateStr = dt.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   document.getElementById('fbSubtitle').textContent = `${dateStr} — ${c?.name || 'Workout'}`;
   document.getElementById('fbScore').innerHTML = renderComplianceLine(state.planned[date], c?.compliance);
+  const note = state.coachNotes?.[date];
+  document.getElementById('fbCoachNote').hidden = !note;
+  document.getElementById('fbCoachNote').innerHTML = note ? `<b>🧠 Coach's note</b>${escapeHtml(note)}` : '';
   document.getElementById('fbModal').classList.remove('hidden');
 }
 function closeFeedbackModal() {
@@ -2897,6 +3759,7 @@ async function saveFeedback() {
     state.feedback[date] = fb;
     if (fb.meal && !(state.recentMeals || []).includes(fb.meal)) state.recentMeals = [fb.meal, ...(state.recentMeals || [])];
     closeFeedbackModal();
+    if (isShortVisible()) renderCarousel();
     showToast('✓ Feedback saved', 2000, 'success');
   } catch (err) {
     showToast(`✗ Could not save feedback: ${escapeHtml(err.message)}`, 5000, 'error');
@@ -2914,6 +3777,8 @@ function maybeShowFeedbackPrompt() {
   renderStats();
   renderCharts();
   renderWorkoutTable();
+  showView({ '#long': 'long', '#history': 'plan' }[location.hash] || 'short');
+  if (location.hash === '#settings') openSettings();
   maybeShowFeedbackPrompt();
 })();
 </script>

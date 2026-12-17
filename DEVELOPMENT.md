@@ -12,7 +12,8 @@ Architecture and design-decision notes for anyone working on this codebase. For 
 | `settings` | Key/value store: `ftp`, `lthr`, `ctlDecay`, `atlDecay`, `startCTL`, `startATL`, `startDate`, API keys. |
 | `tss_overrides` | Manual TSS correction for a given date, takes priority over the computed value without touching the underlying Strava row. |
 | `phases` / `workout_menu` | Training phase date ranges and a reusable library of interval structures, used by the AI coach's context. |
-| `coach_memory` | The AI coach's persistent memory: `category` (`rule` / `goal` / `observation`), `content`, `active` flag. Seeded with a small set of defaults on first run, extended by the coach itself (subject to human approval) over time. |
+| `training_docs` | The coach's two standing documents, keyed `athlete_profile` and `coaching_method` (markdown `content`, `updated_at`). Seeded from defaults in `coach_engine.py`, edited in the web app under Training Rules. |
+| `coach_memory` | Coach notes: observations the coach saves mid-conversation (`category`, `content`, `active` flag). Saved as soon as the coach makes them; the athlete can disable or delete them under Training Rules -> Coach Notes. |
 | `coach_messages` | Chat history with the AI coach, including any `proposed_json` workout edits and whether they were applied. |
 
 There is deliberately no `completed_workouts` table. An earlier version had one, but it was a lossy derived copy of `strava_activities` that could drift out of sync. Completed-workout data is always computed live from `strava_activities` in `load_all()`.
@@ -72,6 +73,26 @@ A single-screen, phone-first page for the most common use: "what am I riding tod
 
 The server binds to `127.0.0.1` only, so the phone reaches it through Tailscale (`tailscale serve --bg 5678`) rather than by opening the port on the LAN. That keeps the coach and write endpoints off the local network without adding auth to the app.
 
+## Season plan (`season.py`, `season_planner.py`)
+
+The Long-term screen builds the season backward from the athlete's important dates (`season_events`: races with A/B/C priority, plus away dates).
+
+- **Draft:** the coach (`propose_season_plan`) lays out back-to-back phases (`season_phases`) through the A race. Each phase has a weekly TSS range, allowed workout types and a weekly pattern. It also sets a target, kind and focus for every Monday (`season_weeks`). `season.check_season` validates the shape. The athlete can redraft with comments, then "Use this plan" activates it (`season.activate`). Activation deletes planned workouts from next Monday on and mirrors the phases into the legacy `phases` table.
+- **Rolling 4-week grid:** only the current week plus `GRID_WEEKS_AHEAD` (3) weeks have workouts. `season_planner.start_generation(auto=True)` runs on every `/api/data` and `/api/season` load. When a week ends, the next one enters the window and the coach writes it (`propose_week`) with no approval. TSS is computed from each workout's structure (`TSS_CALIBRATION`), not taken from the model. `season.check_week` checks the duration math, phase-allowed types, the weekly TSS target (±10%), back-to-back high intensity, at most 3 quality days, and rest on away dates. Failures go back to the model up to `MAX_ATTEMPTS` times; a week that still fails is left empty with a note.
+- **Background jobs:** both jobs run in a thread, since `server.py` is single-threaded and each LLM call takes a minute or more. The UI polls `/api/season`. A failed auto-generation isn't retried on page load for 30 minutes.
+- **Day-to-day coach:** sees the active season as `season_plan` in its context. Its edit window is 28 days, and `validate_proposals` rejects workout types the phase doesn't allow.
+- **Workout types:** `season.workout_type` (`WORKOUT_TYPES`, `HIGH_INTENSITY`, `QUALITY`) is the single classifier for phase rules. Workout names must make the type obvious, and the shared `coach_engine.WORKOUT_FORMAT` tells both coaches so.
+
+## Overreach notes (`overreach.py`)
+
+The athlete likes to beat the planned workout, so going over plan is never flagged on its own. `overreach.event_for` fires only on cause and effect:
+- **Cause:** a ride within the 3 days before was 25%+ (and 20+ TSS) over plan, or 40+ TSS on a rest or unplanned day, or intervals at 110%+ of target.
+- **Effect:** since the last ride, a key session (`season.QUALITY`) was skipped, or this ride's key session finished under 90% of the planned work or under 95% intensity.
+
+Missed sessions are attributed to the first ride after them, so they aren't repeated on every card. A second event within 28 days escalates the wording to "a pattern."
+
+The note is shown at the top of the post-workout feedback card (`coach_note` in `/api/today`, `coachNotes` in `/api/data`) for the ride that suffered. That's the one place the athlete reliably looks at a past ride, so it's built from the numbers to be instant, not written by the LLM. The events also go to the day-to-day coach and to weekly generation as `overreach_events_last_4_weeks`.
+
 ## TSS calculation
 
 `calc_activity_tss()` is implemented in both `server.py` (for the live PMC aggregation) and `coach_engine.py` (for coach context), kept in sync manually since they're small and rarely change. Priority order:
@@ -98,17 +119,19 @@ This is the kind of error pattern you'd expect from a duration-times-intensity m
 
 ## AI coach design
 
-`coach_engine.py` separates **context assembly** (deterministic, pure Python, no LLM involved) from **plan proposal** (the LLM call). The context payload includes:
+The coach is for day-to-day advice and small adjustments to the next 14 days. It doesn't build long-term plans (yet).
 
-- Current settings (FTP, LTHR, load-model decay constants)
-- 14-day detailed training history with per-activity TSS, intensity factor, and HR
-- The upcoming 35-day planned calendar
-- Active training phases and target races
-- The coach's own persistent memory (active rules/goals/observations only)
+**Who owns what.** This split is the point of the design. Earlier versions let the coach accumulate "rules" the athlete had to teach it, and those contradicted each other and the hardcoded prompt.
 
-Both the Gemini and Claude code paths send this same context and require the model to respond via a single structured tool/function call (`propose_plan_updates`) rather than free text. The schema requires `date`, `action` (`update`/`create`/`delete`), `name`, `tss`, `duration_minutes`, and a reason for every proposed change. Proposals are validated (e.g. dates must be real, required fields present) before being shown to the user, and nothing is written to `workouts` or `coach_memory` until the user explicitly applies the proposal via `/api/coach/apply`. This human-in-the-loop step is intentional: an LLM should be able to *suggest* a training plan change, but never silently mutate the plan.
+- **Athlete profile** (`training_docs.athlete_profile`): facts only the athlete knows, such as body, equipment, time available, events, and preferences. No coaching decisions.
+- **Coaching method** (`training_docs.coaching_method`): how the coach decides rest days, ordering, intensity, reactions to feedback, and how workouts are built. Defaults to `COACHING_METHOD_DEFAULT`.
+- **Arithmetic belongs to the app.** `validate_proposals()` builds each proposed workout with `parse_workout_segments`, the same parse behind the Zwift/Garmin export, and rejects any whose total doesn't match `duration_minutes`. On Claude, rejected proposals go back to the model as an `is_error` tool_result, and it retries up to `MAX_PROPOSAL_RETRIES` times before the athlete sees anything. The upcoming calendar in the context also flags existing days whose notes build to the wrong length (`duration_mismatch`).
 
-Gemini additionally uses a model cascade: if the primary model returns a transient error (429/500/503, or an "overloaded" message), the request automatically retries against the next model in the list before giving up.
+Both documents go into the system prompt on every request. The context message also carries settings (minus API keys), 14 days of rides with compliance and feedback, active phases and races, coach notes, and the 35-day upcoming calendar.
+
+**Proposals.** Changes go through the `propose_plan_updates` tool and are only written to `workouts` when the athlete taps Apply (`/api/coach/apply`). The prompt forbids describing a proposal as saved. Coach notes (`new_memory_items`) are saved immediately in `/api/coach/chat`. They used to wait for Apply, so anything said in a reply without a workout change was lost.
+
+**Models.** The default is `claude-opus-5-5`. The Opus/Sonnet 5.5 models (`CLAUDE_ADAPTIVE_MODELS`) reject forced `tool_choice` and always think, so they run with `tool_choice: auto`, `effort: high`, and server-side refusal fallback. Older models keep the keyword-based forced tool call. Gemini uses a model cascade: if the primary model returns a transient error (429/500/503, or an "overloaded" message), the request retries against the next model in the list. Gemini has no self-correction loop; failed proposals are dropped, and the reason is appended to the reply.
 
 ## UI notes (`training-plan.html`)
 
@@ -118,7 +141,7 @@ Gemini additionally uses a model cascade: if the primary model returns a transie
 
 ## Workout description convention
 
-Every workout's `notes` field is expected to account for 100% of its `duration_minutes`: warmup plus all intervals plus all recoveries plus cooldown should sum to the total. This isn't enforced in code, but both the planner UI and the AI coach's prompt follow the convention:
+Every workout's `notes` field is expected to account for 100% of its `duration_minutes`: warmup plus all intervals plus all recoveries plus cooldown should sum to the total. The AI coach's proposals are checked against this in code (see AI coach design); hand edits in the planner aren't:
 
 ```
 [warmup] | [main set: reps x duration @ target / recovery @ target] | [cooldown] | [context notes]

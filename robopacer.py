@@ -35,6 +35,11 @@ SKIP_PREFIXES = (
 )
 
 
+def is_outdoor(name):
+    """Outdoor rides are marked by '(outdoor)' in the workout name."""
+    return '(outdoor)' in (name or '').lower()
+
+
 def lbs_to_kg(lbs):
     return lbs * 0.45359237
 
@@ -74,12 +79,14 @@ def _max_work_minutes(segment):
     return 0.0
 
 
-def robopacer_suggestion(notes, ftp=None, weight_lbs=None):
+def robopacer_suggestion(notes, ftp=None, weight_lbs=None, name=None):
     """
     Inspect a workout's notes and decide whether it qualifies for RoboPacer
     guidance (longest continuous work bout exceeds ROBOPACER_THRESHOLD_MIN
     minutes). Returns None if it doesn't qualify or there's nothing to parse,
-    otherwise a dict describing the suggested pacer.
+    otherwise a dict describing the suggested pacer. For an outdoor ride
+    (see is_outdoor) the pacer is the fallback for riding inside instead,
+    flagged with 'outdoor' so the UI can say so.
     """
     if not notes:
         return None
@@ -111,4 +118,5 @@ def robopacer_suggestion(notes, ftp=None, weight_lbs=None):
         'target_watts': round(target_watts) if target_watts else None,
         'pacer_name': pacer[0] if pacer else None,
         'pacer_wkg': pacer[1] if pacer else None,
+        'outdoor': is_outdoor(name),
     }
